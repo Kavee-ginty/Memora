@@ -2,9 +2,13 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
-    // Firebase: generates the resources the Firebase Android SDK reads from
-    // google-services.json (T19 device integration).
-    id("com.google.gms.google-services")
+}
+
+// Firebase: generates the resources the Firebase Android SDK reads from
+// google-services.json when present (T19 device integration). PR CI builds
+// without committed credentials still succeed and degrade safely at runtime.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 android {

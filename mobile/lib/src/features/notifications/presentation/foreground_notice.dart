@@ -315,8 +315,9 @@ class _ForegroundNoticeHostState extends ConsumerState<ForegroundNoticeHost> {
                               button: true,
                               child: IconButton(
                                 key: const ValueKey('push_explanation_dismiss'),
-                                onPressed: () =>
-                                    setState(() => _explanationDismissed = true),
+                                onPressed: () => setState(
+                                  () => _explanationDismissed = true,
+                                ),
                                 icon: const Icon(Icons.close),
                               ),
                             ),
