@@ -1,7 +1,7 @@
 """Add the append-only notification delivery ledger.
 
 Revision ID: 20261111_0015
-Revises: 20261101_0014
+Revises: 20261114_0015
 """
 
 from pathlib import Path
@@ -9,7 +9,7 @@ from pathlib import Path
 from alembic import op
 
 revision = "20261111_0015"
-down_revision = "20261101_0014"
+down_revision = "20261114_0015"
 branch_labels = None
 depends_on = None
 

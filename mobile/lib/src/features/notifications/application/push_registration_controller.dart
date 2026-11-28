@@ -109,17 +109,24 @@ class PushRegistrationController extends StateNotifier<PushRegistrationPhase> {
 
   StreamSubscription<AppSessionState>? _sessionSubscription;
   StreamSubscription<String>? _tokenSubscription;
+  Timer? _signOutTimer;
   bool _started = false;
   String? _lastRegisteredToken;
   String? _lastRegisteredUserId;
   AppSessionState? _lastSessionState;
   bool _registering = false;
 
+  /// A transient `signedOut` emission occurs inside the session refresh
+  /// cycle (T07); only a signed-out state that persists past this window is
+  /// treated as an actual sign-out (which revokes the server registration).
+  final Duration signOutDebounce;
+
   PushRegistrationController({
     required this.gateway,
     required this.registrar,
     required this.keyStore,
     required this.sessionStates,
+    this.signOutDebounce = const Duration(seconds: 2),
   }) : super(PushRegistrationPhase.idle);
 
   /// Begins listening to session transitions. Idempotent.
@@ -140,15 +147,24 @@ class PushRegistrationController extends StateNotifier<PushRegistrationPhase> {
     if (!mounted) {
       return;
     }
+    // Only an actual sign-out clears the flow: intermediate session states
+    // (bootstrapping, unknown, refreshRequired) occur while the user stays
+    // signed in — resetting then would tear down a visible explanation
+    // banner mid-flow.
+    if (sessionState.isSignedOut) {
+      // Debounce: the refresh cycle emits transient signed-out states; only
+      // one that persists is an actual sign-out worth revoking for.
+      _signOutTimer ??= Timer(signOutDebounce, () {
+        _signOutTimer = null;
+        _handleConfirmedSignOut();
+      });
+      return;
+    }
+    _signOutTimer?.cancel();
+    _signOutTimer = null;
     if (!sessionState.isAuthenticated) {
-      await _tokenSubscription?.cancel();
-      _tokenSubscription = null;
-      _lastRegisteredToken = null;
-      await _revokeTrackedRegistration();
-      await gateway.invalidateToken();
-      if (mounted && state != PushRegistrationPhase.idle) {
-        state = PushRegistrationPhase.idle;
-      }
+      // Bootstrapping/refreshRequired: keep the current phase; the next
+      // settled authenticated emission continues the flow.
       return;
     }
     final userId = sessionState.session?.userId;
@@ -350,6 +366,25 @@ class PushRegistrationController extends StateNotifier<PushRegistrationPhase> {
     });
   }
 
+  Future<void> _handleConfirmedSignOut() async {
+    if (!mounted) {
+      return;
+    }
+    final stillSignedOut =
+        _lastSessionState != null && _lastSessionState!.isSignedOut;
+    if (!stillSignedOut) {
+      return;
+    }
+    await _tokenSubscription?.cancel();
+    _tokenSubscription = null;
+    _lastRegisteredToken = null;
+    await _revokeTrackedRegistration();
+    await gateway.invalidateToken();
+    if (mounted && state != PushRegistrationPhase.idle) {
+      state = PushRegistrationPhase.idle;
+    }
+  }
+
   Future<void> _revokeTrackedRegistration() async {
     await registrar.revokeLastRegistration();
     _lastRegisteredUserId = null;
@@ -357,6 +392,7 @@ class PushRegistrationController extends StateNotifier<PushRegistrationPhase> {
 
   @override
   void dispose() {
+    _signOutTimer?.cancel();
     _sessionSubscription?.cancel();
     _tokenSubscription?.cancel();
     super.dispose();

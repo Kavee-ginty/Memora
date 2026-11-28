@@ -259,6 +259,14 @@ def test_fcm_constructor_rejects_unusable_credentials_without_leaking() -> None:
         )
 
 
+def _credential_file_path() -> str:
+    import tempfile
+
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as handle:
+        handle.write(SERVICE_ACCOUNT_JSON)
+        return handle.name
+
+
 def test_build_provider_allowlist() -> None:
     logging_provider = build_provider(SimpleNamespace(notification_provider="logging"))
     assert isinstance(logging_provider, LoggingNotificationProvider)
@@ -266,7 +274,10 @@ def test_build_provider_allowlist() -> None:
     with pytest.raises(ValueError, match="MEMORA_FCM_PROJECT_ID"):
         build_provider(
             SimpleNamespace(
-                notification_provider="fcm", fcm_project_id=None, fcm_service_account_json=None
+                notification_provider="fcm",
+                fcm_project_id=None,
+                fcm_service_account_json=None,
+                fcm_service_account_file=None,
             )
         )
 
@@ -275,6 +286,17 @@ def test_build_provider_allowlist() -> None:
             notification_provider="fcm",
             fcm_project_id="test-project",
             fcm_service_account_json=SimpleNamespace(get_secret_value=lambda: SERVICE_ACCOUNT_JSON),
+            fcm_service_account_file=None,
         )
     )
     assert isinstance(fcm, FcmNotificationProvider)
+
+    fcm_from_file = build_provider(
+        SimpleNamespace(
+            notification_provider="fcm",
+            fcm_project_id="test-project",
+            fcm_service_account_json=None,
+            fcm_service_account_file=_credential_file_path(),
+        )
+    )
+    assert isinstance(fcm_from_file, FcmNotificationProvider)

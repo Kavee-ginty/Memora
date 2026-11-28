@@ -61,6 +61,7 @@ void main() {
         ),
         keyStore: InMemoryKeyStore(),
         sessionStates: sessions.stream,
+        signOutDebounce: Duration.zero,
       );
       controller.start();
       addTearDown(controller.dispose);
@@ -93,6 +94,7 @@ void main() {
         ),
         keyStore: InMemoryKeyStore(),
         sessionStates: sessions.stream,
+        signOutDebounce: Duration.zero,
       );
       controller.start();
       addTearDown(controller.dispose);
@@ -126,6 +128,7 @@ void main() {
         ),
         keyStore: InMemoryKeyStore(),
         sessionStates: sessions.stream,
+        signOutDebounce: Duration.zero,
       );
       controller.start();
       addTearDown(controller.dispose);
@@ -155,6 +158,7 @@ void main() {
         ),
         keyStore: InMemoryKeyStore(),
         sessionStates: sessions.stream,
+        signOutDebounce: Duration.zero,
       );
       controller.start();
       addTearDown(controller.dispose);
@@ -197,6 +201,7 @@ void main() {
           ),
           keyStore: InMemoryKeyStore(),
           sessionStates: sessions.stream,
+          signOutDebounce: Duration.zero,
         );
         controller.start();
         addTearDown(controller.dispose);
@@ -234,6 +239,7 @@ void main() {
         ),
         keyStore: InMemoryKeyStore(),
         sessionStates: sessions.stream,
+        signOutDebounce: Duration.zero,
       );
       controller.start();
       addTearDown(controller.dispose);
@@ -271,6 +277,7 @@ void main() {
           ),
           keyStore: InMemoryKeyStore(),
           sessionStates: sessions.stream,
+          signOutDebounce: Duration.zero,
         );
         controller.start();
         addTearDown(controller.dispose);
@@ -311,6 +318,7 @@ void main() {
           ),
           keyStore: InMemoryKeyStore(),
           sessionStates: sessions.stream,
+          signOutDebounce: Duration.zero,
         );
         controller.start();
         addTearDown(controller.dispose);
@@ -342,6 +350,7 @@ void main() {
         ),
         keyStore: InMemoryKeyStore(),
         sessionStates: sessions.stream,
+        signOutDebounce: Duration.zero,
       );
       controller.start();
       addTearDown(controller.dispose);
@@ -376,6 +385,7 @@ void main() {
         ),
         keyStore: InMemoryKeyStore(),
         sessionStates: sessions.stream,
+        signOutDebounce: Duration.zero,
       );
       controller.start();
       addTearDown(controller.dispose);
@@ -406,6 +416,7 @@ void main() {
         ),
         keyStore: InMemoryKeyStore(),
         sessionStates: sessions.stream,
+        signOutDebounce: Duration.zero,
       );
       controller.start();
       addTearDown(controller.dispose);

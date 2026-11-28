@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     notification_provider: Literal["logging", "fcm"] = "logging"
     fcm_project_id: str | None = None
     fcm_service_account_json: SecretStr | None = Field(default=None, repr=False)
+    fcm_service_account_file: str | None = Field(default=None, repr=False)
 
     ingestion_encryption_key: SecretStr | None = Field(default=None, repr=False)
     extraction_provider: Literal["deterministic", "openrouter"] = "deterministic"

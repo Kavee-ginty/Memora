@@ -313,6 +313,25 @@ def _classify_fcm_response(response: FcmTransportResponse) -> ProviderResult:
     return ProviderResult(outcome=PROVIDER_OUTCOME_PERMANENT, reason_code=REASON_REJECTED)
 
 
+def resolve_service_account_json(settings) -> str:  # noqa: ANN001 - Settings type cycle
+    """Load the service-account key JSON from the env material or a file.
+
+    The credential never enters logs or source control: either it arrives
+    inline via ``MEMORA_FCM_SERVICE_ACCOUNT_JSON`` or the env points at a
+    local file via ``MEMORA_FCM_SERVICE_ACCOUNT_FILE`` (recommended for
+    developer machines).
+    """
+
+    secret = settings.fcm_service_account_json
+    if secret is not None and secret.get_secret_value().strip():
+        return secret.get_secret_value()
+    credential_file = settings.fcm_service_account_file
+    if credential_file:
+        with open(credential_file, encoding="utf-8") as handle:
+            return handle.read()
+    return ""
+
+
 def build_provider(settings) -> NotificationProvider:  # noqa: ANN001 - Settings type cycle
     """Create the configured provider; fail fast on unusable configuration."""
 
@@ -320,12 +339,12 @@ def build_provider(settings) -> NotificationProvider:  # noqa: ANN001 - Settings
     if selection == "logging":
         return LoggingNotificationProvider()
     if selection == "fcm":
-        secret = settings.fcm_service_account_json
-        service_account_json = secret.get_secret_value() if secret else ""
+        service_account_json = resolve_service_account_json(settings)
         if not settings.fcm_project_id or not service_account_json.strip():
             raise ValueError(
                 "MEMORA_NOTIFICATION_PROVIDER=fcm requires MEMORA_FCM_PROJECT_ID "
-                "and MEMORA_FCM_SERVICE_ACCOUNT_JSON"
+                "and MEMORA_FCM_SERVICE_ACCOUNT_JSON (or "
+                "MEMORA_FCM_SERVICE_ACCOUNT_FILE)"
             )
         return FcmNotificationProvider(service_account_json=service_account_json)
     raise ValueError(f"unknown notification provider: {selection!r}")

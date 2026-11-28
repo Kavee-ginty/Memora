@@ -310,12 +310,15 @@ class _ForegroundNoticeHostState extends ConsumerState<ForegroundNoticeHost> {
                             ),
                           ),
                           if (!registrationFailed)
-                            IconButton(
-                              key: const ValueKey('push_explanation_dismiss'),
-                              tooltip: 'Dismiss explanation',
-                              onPressed: () =>
-                                  setState(() => _explanationDismissed = true),
-                              icon: const Icon(Icons.close),
+                            Semantics(
+                              label: 'Dismiss explanation',
+                              button: true,
+                              child: IconButton(
+                                key: const ValueKey('push_explanation_dismiss'),
+                                onPressed: () =>
+                                    setState(() => _explanationDismissed = true),
+                                icon: const Icon(Icons.close),
+                              ),
                             ),
                         ],
                       ),

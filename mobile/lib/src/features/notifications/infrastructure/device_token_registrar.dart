@@ -30,6 +30,8 @@ abstract class DeviceRegistrationApi {
 }
 
 class MemoraDeviceRegistrationApi implements DeviceRegistrationApi {
+  static const String defaultTimezone = 'Asia/Colombo';
+
   final MemoraApiClient apiClient;
   final AppConfiguration configuration;
 
@@ -53,6 +55,7 @@ class MemoraDeviceRegistrationApi implements DeviceRegistrationApi {
         ..pushToken = pushToken
         ..appVersion = appVersion
         ..locale = locale
+        ..timezone = defaultTimezone
         ..platform = configuration.platform == 'ios'
             ? DeviceRegistrationRequestPlatformEnum.ios
             : DeviceRegistrationRequestPlatformEnum.android;
