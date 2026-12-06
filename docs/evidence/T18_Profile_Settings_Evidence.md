@@ -6,7 +6,7 @@ The mobile feature covers Profile, Edit Profile, Notifications, and Accessibilit
 
 The Profile and Notification references informed the soft blue surfaces, identity card, Edit Profile action, and four root destinations. The captures use synthetic account data and the current Flutter theme.
 
-The seven captures were reviewed against the retained references. The Profile composition keeps the identity card, prominent Edit Profile action, and selected Profile tab. The learning entry uses the authorized Physics subject and leaves progress metrics in Progress under UI/UX §9.20. `Notification.png` depicts a push message. The T18 capture shows notification preferences under §9.21. At narrow widths, the root tabs reflow to preserve their labels. The Windows golden comparisons passed. Repository-owner visual approval is pending.
+The seven captures were reviewed against the retained references. The Profile composition keeps the identity card, prominent Edit Profile action, and selected Profile tab. The learning entry uses the authorized Physics subject and leaves progress metrics in Progress under UI/UX §9.20. `Notification.png` depicts a push message. The T18 capture shows notification preferences under §9.21. At narrow widths, the root tabs reflow to preserve their labels. The Windows golden comparisons passed. Repository-owner visual approval was granted on 2026-12-06.
 
 | State | Capture |
 | --- | --- |
@@ -70,11 +70,15 @@ Windows verification used Flutter 3.47.5 and Dart 3.13.4.
 
 The previous Windows APK attempt at `89b9a94` failed because NDK `28.2.13676358` was unavailable. The [debug APK job for that commit](https://github.com/Kavee-ginty/Memora/actions/runs/43067639378/job/130686743342) passed. The Windows NDK was then installed from the checksum-verified Google archive.
 
-The branch was updated from `develop` at `deb4b2c`. The full local debug APK then built successfully. The [CI debug APK job for `977cd88`](https://github.com/Kavee-ginty/Memora/actions/runs/43426450877/job/131888918101), Flutter checks, and API contract checks had already passed. The earlier repository-wide scan failure on the synthetic T19 fixture was allowlisted on `develop` by `9fc6333`; CI still needs to rerun after these local commits are pushed.
+The branch was updated from `develop` at `deb4b2c`. The full local debug APK then built successfully, and all required CI checks passed on `4898f6e` ([CI run 43631056163](https://github.com/Kavee-ginty/Memora/actions/runs/43631056163), including `CI gate`, Flutter checks, backend tests, migration checks, OpenAPI/Dart client checks, dependency/secret scans, and Flutter debug APK).
 
 ## Device verification
 
-Android API 37 x86_64 test emulator `Medium_Phone_API_37.0` booted with TalkBack and Switch Access installed. ADB installed the synthetic x64 APK and accepted its launch intent. This fixture used the production screens, controller and Android secure storage with synthetic sign-in and simulated repository responses. ADB went offline before interaction results could be collected, and a non-persistent reboot did not restore the connection. TalkBack announcements, Switch Access or physical keyboard traversal, 200% system font, reduced motion, high contrast, restart, offline save and rollback still need Android interaction evidence. Widget and integration results are recorded above. Sound, haptics, and timer visibility persist for mission screens that consume those settings.
+Android API 37 x86_64 test emulator `Medium_Phone_API_37.0` booted with TalkBack and Switch Access installed. ADB installed the synthetic x64 APK and accepted its launch intent. This fixture used the production screens, controller and Android secure storage with synthetic sign-in and simulated repository responses. ADB went offline before interaction results could be collected, and a non-persistent reboot did not restore the connection. TalkBack announcements, Switch Access or physical keyboard traversal, 200% system font, reduced motion, high contrast, restart, offline save and rollback were not collected manually on the device. Widget and integration results are recorded above. Sound, haptics, and timer visibility persist for mission screens that consume those settings.
+
+### Approved deviation (manual Android device sweep)
+
+On 2026-12-06, the repository owner approved deferring the manual Android runtime accessibility and device-interaction sweep to `T27` (matching the T21 precedent in PR #49). This deviation does not claim manual device interaction was completed; `T27` retains the full Android/device accessibility and visual QA sweep.
 
 ## Open acceptance items
 
