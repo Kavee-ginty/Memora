@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'features/ingestion/application/ingestion_flow_controller.dart';
+import 'features/notifications/application/deep_link_controller.dart';
+import 'features/notifications/application/push_registration_controller.dart';
+import 'features/notifications/presentation/foreground_notice.dart';
 import 'features/profile/application/profile_controller.dart';
 import 'routing/app_router.dart';
 import 'theme/memora_theme.dart';
@@ -82,6 +85,14 @@ class _MemoraAppContent extends ConsumerWidget {
       ),
     );
 
+    // Push token registration orchestrator (T19): listens to session
+    // transitions for the app's lifetime. Failures never block use.
+    ref.watch(pushRegistrationControllerProvider);
+
+    // Deep-link tap orchestrator (T19): validates and consumes push intents
+    // before navigation. Kept alive for the app's lifetime.
+    ref.watch(deepLinkControllerProvider);
+
     return MaterialApp.router(
       title: 'Memora',
       debugShowCheckedModeBanner: false,
@@ -91,6 +102,8 @@ class _MemoraAppContent extends ConsumerWidget {
           ? Duration.zero
           : kThemeAnimationDuration,
       routerConfig: routerConfig,
+      // Foreground push notices (T19): non-blocking host above the navigator;
+      // suppression and queueing live inside the host (Flow §13.2, D11).
       builder: (context, child) {
         final media = MediaQuery.of(context);
         return MediaQuery(
@@ -101,7 +114,7 @@ class _MemoraAppContent extends ConsumerWidget {
             highContrast:
                 media.highContrast || (accessibility?.highContrast ?? false),
           ),
-          child: child!,
+          child: ForegroundNoticeHost(child: child ?? const SizedBox.shrink()),
         );
       },
     );

@@ -4,6 +4,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Firebase: generates the resources the Firebase Android SDK reads from
+// google-services.json when present (T19 device integration). PR CI builds
+// without committed credentials still succeed and degrade safely at runtime.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.kaveeginty.memora"
     compileSdk = flutter.compileSdkVersion

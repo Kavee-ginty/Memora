@@ -43,6 +43,16 @@ from memora.worker.memory import (
 from memora.worker.memory import (
     handle_job as handle_memory_job,
 )
+from memora.worker.notifications import (
+    JOB_TYPE_NOTIFICATION_SEND,
+    _send_plan_outside_transaction,
+    enqueue_notification_backlog,
+    handle_notification_job,
+    reconcile_stale_sending,
+)
+from memora.worker.notifications import (
+    get_dispatcher as get_notification_dispatcher,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +61,7 @@ ALL_JOB_TYPES: tuple[str, ...] = (
     ENGAGEMENT_JOB_TYPE,
     "privacy.export",
     "privacy.deletion",
+    JOB_TYPE_NOTIFICATION_SEND,
 )
 
 
@@ -132,6 +143,14 @@ def process_next_job(
     try:
         if job_type == JOB_TYPE_MEMORY_PROCESS_EVENT:
             handle_memory_job(engine, job, now=now)
+        elif job_type == JOB_TYPE_NOTIFICATION_SEND:
+            # Two-phase send (Schema 14.2): the handler plans and records
+            # inside its own transaction; the external provider call runs
+            # with no transaction open, then a short transaction completes
+            # the ledger rows.
+            plan = handle_notification_job(engine, job, now=now)
+            if plan is not None and plan.is_send:
+                _send_plan_outside_transaction(engine, plan, get_notification_dispatcher(), now)
         elif job_type == ENGAGEMENT_JOB_TYPE:
             handle_engagement_job(engine, job, now=now)
         elif job_type == "privacy.export":
@@ -223,6 +242,8 @@ def run_worker(
                 connection.execute(text(f"SET LOCAL ROLE {WORKER_ROLE}"))
                 recovered = recover_expired_leases(connection, now=now)
                 enqueued = enqueue_outbox_backlog(connection, now=now)
+                notifications_enqueued = enqueue_notification_backlog(connection, now=now)
+                stale_sending_expired = reconcile_stale_sending(connection, now=now)
                 engagement_enqueued = enqueue_engagement_backlog(connection, now=now)
                 from memora.modules.privacy.repository import (
                     reconcile_expired_export_archives,
@@ -234,16 +255,20 @@ def run_worker(
             if (
                 recovered
                 or enqueued
+                or notifications_enqueued
+                or stale_sending_expired
                 or engagement_enqueued
                 or privacy_reconciled
                 or exports_expired
             ):
                 logger.info(
-                    "Worker reconcile: recovered=%s enqueued=%s "
-                    "engagement_enqueued=%s privacy_reconciled=%s "
+                    "Worker reconcile: recovered=%s enqueued=%s notifications_enqueued=%s "
+                    "stale_sending_expired=%s engagement_enqueued=%s privacy_reconciled=%s "
                     "exports_expired=%s",
                     recovered,
                     enqueued,
+                    notifications_enqueued,
+                    stale_sending_expired,
                     engagement_enqueued,
                     privacy_reconciled,
                     exports_expired,
