@@ -115,7 +115,7 @@ _CLAIM_QUERY = text(
         FOR UPDATE SKIP LOCKED
         LIMIT 1
     )
-    RETURNING id, job_type, payload, attempt_count, max_attempts
+    RETURNING id, job_type, payload, attempt_count, max_attempts, available_at
     """
 )
 

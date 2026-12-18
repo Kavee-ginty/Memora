@@ -19,6 +19,8 @@ from sqlalchemy import Connection, Engine, text
 
 from memora.api.errors import ApiError
 from memora.core.config import Settings
+from memora.core.logging import log_context
+from memora.core.telemetry import record_job_event, telemetry_span
 from memora.modules.ingestion.constants import (
     CANDIDATE_SCHEMA_VERSION,
     FAILURE_CODES,
@@ -72,21 +74,28 @@ class IngestionWorker:
         job = self._claim_job()
         if job is None:
             return False
-        try:
-            if job["job_type"] == JOB_EXTRACT:
-                self._handle_extract(job)
-                return True
-            if job["job_type"] == JOB_DELETE_UPLOAD:
-                self._handle_delete(job)
-                return True
-            if job["job_type"] == JOB_RECONCILE:
-                self._handle_reconcile(job)
-                return True
-            self._retry_or_fail(job, "unsupported_job_type")
-        except Exception:
-            logger.exception("ingestion job failed safely", extra={"job_id": str(job["id"])})
-            self._retry_or_fail(job, "internal_error")
-        return True
+        job_type = str(job["job_type"])
+        attempt = int(job["attempt_count"])
+        with (
+            log_context(job_id=str(job["id"]), job_type=job_type),
+            telemetry_span("worker.ingestion_job", job_type=job_type, attempt=attempt),
+        ):
+            record_job_event(job_type=job_type, state="leased", attempt=attempt)
+            try:
+                if job_type == JOB_EXTRACT:
+                    self._handle_extract(job)
+                    return True
+                if job_type == JOB_DELETE_UPLOAD:
+                    self._handle_delete(job)
+                    return True
+                if job_type == JOB_RECONCILE:
+                    self._handle_reconcile(job)
+                    return True
+                self._retry_or_fail(job, "unsupported_job_type")
+            except Exception:
+                logger.exception("ingestion job failed safely", extra={"job_id": str(job["id"])})
+                self._retry_or_fail(job, "internal_error")
+            return True
 
     def run_forever(self, *, poll_seconds: float = 2.0) -> None:
         logger.info("ingestion worker started", extra={"worker_id": self.worker_id})
@@ -585,6 +594,12 @@ class IngestionWorker:
         safe_code = failure_code if failure_code in FAILURE_CODES else "extraction_failed"
         attempt = int(job["attempt_count"])
         if attempt < int(job["max_attempts"]):
+            record_job_event(
+                job_type=str(job["job_type"]),
+                state="retry_wait",
+                attempt=attempt,
+                terminal_reason=safe_code,
+            )
             delay = JOB_BACKOFF_SECONDS[min(attempt - 1, len(JOB_BACKOFF_SECONDS) - 1)]
             with self.engine.begin() as connection:
                 self._scope(connection, job["owner_user_id"])
@@ -600,6 +615,12 @@ class IngestionWorker:
                     {"code": safe_code, "delay": delay, "id": job["id"], "owner": self.worker_id},
                 )
             return
+        record_job_event(
+            job_type=str(job["job_type"]),
+            state="dead_lettered",
+            attempt=attempt,
+            terminal_reason=safe_code,
+        )
         with self.engine.begin() as connection:
             self._scope(connection, job["owner_user_id"])
             connection.execute(
@@ -620,6 +641,12 @@ class IngestionWorker:
         status_value: str,
         failure_code: str | None,
     ) -> None:
+        record_job_event(
+            job_type=str(job["job_type"]),
+            state=status_value,
+            attempt=int(job["attempt_count"]),
+            terminal_reason=failure_code,
+        )
         connection.execute(
             text("""
                 UPDATE background_jobs
