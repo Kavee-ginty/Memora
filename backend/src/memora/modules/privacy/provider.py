@@ -6,6 +6,7 @@ from typing import Protocol
 from uuid import UUID
 
 from memora.core.config import Settings, get_settings
+from memora.core.resilience import CIRCUIT_BREAKERS, CircuitOpenError
 
 
 class AuthProviderError(Exception):
@@ -62,39 +63,58 @@ class SupabaseAuthProvider:
         }
 
     def delete_user(self, user_id: UUID, oidc_subject: str) -> bool:
+        breaker = CIRCUIT_BREAKERS.get("supabase_auth")
+        try:
+            breaker.before_call()
+        except CircuitOpenError as exc:
+            raise AuthProviderError("Auth provider circuit open", retryable=True) from exc
         headers = self._get_admin_headers()
         url = f"{self._settings.supabase_url}/auth/v1/admin/users/{oidc_subject}"
         request = urllib.request.Request(url, method="DELETE", headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=10) as response:
                 if response.status in {200, 204}:
+                    breaker.record_success()
                     return True
+                breaker.record_failure()
                 raise AuthProviderError(f"Unexpected deletion response status: {response.status}")
         except urllib.error.HTTPError as exc:
             if exc.code == 404:
+                breaker.record_success()
                 return True
+            breaker.record_failure()
             raise AuthProviderError(
                 f"Auth provider deletion failed with HTTP {exc.code}", retryable=True
             ) from exc
         except (urllib.error.URLError, TimeoutError) as exc:
+            breaker.record_failure()
             raise AuthProviderError(
                 "Auth provider temporarily unavailable", retryable=True
             ) from exc
 
     def verify_user_absent(self, user_id: UUID, oidc_subject: str) -> bool:
+        breaker = CIRCUIT_BREAKERS.get("supabase_auth")
+        try:
+            breaker.before_call()
+        except CircuitOpenError as exc:
+            raise AuthProviderError("Auth provider circuit open", retryable=True) from exc
         headers = self._get_admin_headers()
         url = f"{self._settings.supabase_url}/auth/v1/admin/users/{oidc_subject}"
         request = urllib.request.Request(url, method="GET", headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=10) as response:
+                breaker.record_success()
                 return response.status != 200
         except urllib.error.HTTPError as exc:
             if exc.code == 404:
+                breaker.record_success()
                 return True
+            breaker.record_failure()
             raise AuthProviderError(
                 f"Auth provider query failed with HTTP {exc.code}", retryable=True
             ) from exc
         except (urllib.error.URLError, TimeoutError) as exc:
+            breaker.record_failure()
             raise AuthProviderError(
                 "Auth provider temporarily unavailable", retryable=True
             ) from exc

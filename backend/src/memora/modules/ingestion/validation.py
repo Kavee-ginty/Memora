@@ -1,9 +1,11 @@
-"""Validation for declared and observed temporary uploads."""
+"""Validation and malicious-payload inspection for declared and observed uploads."""
 
 from __future__ import annotations
 
 import hashlib
 import re
+import struct
+import zlib
 from dataclasses import dataclass
 from pathlib import PurePath
 
@@ -17,6 +19,31 @@ from memora.modules.ingestion.constants import (
 
 _CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9._ ()\[\]-]+")
+
+MAX_PDF_PAGES = 100
+MAX_IMAGE_DIMENSION = 12_000
+MAX_IMAGE_PIXELS = 40_000_000
+MAX_DECOMPRESSED_STREAM_BYTES = 50 * 1024 * 1024
+
+_DANGEROUS_PDF_TOKENS: tuple[bytes, ...] = (
+    b"/JavaScript",
+    b"/JS",
+    b"/Launch",
+    b"/OpenAction",
+    b"/AA",
+    b"/RichMedia",
+    b"/EmbeddedFile",
+    b"/EmbeddedFiles",
+    b"/XFA",
+    b"/Encrypt",
+)
+_POLYGLOT_PATTERNS: tuple[bytes, ...] = (
+    b"<script",
+    b"<?php",
+    b"#!/bin/",
+)
+_PDF_PAGE_RE = re.compile(rb"/Type\s*/Page\b(?!s)")
+_PDF_STREAM_RE = re.compile(rb"stream\r?\n(.*?)\r?\nendstream", re.DOTALL)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +109,88 @@ def validate_byte_size(byte_size: int, maximum: int) -> None:
         )
 
 
+def _reject_malicious_payload(message: str) -> None:
+    raise ApiError(422, "validation_failed", message, "correct_input")
+
+
+def inspect_pdf_safety(payload: bytes) -> None:
+    """Reject PDFs with active scripts, encryption, bombs, or excessive pages."""
+    lowered = payload.lower()
+    for polyglot in _POLYGLOT_PATTERNS:
+        if polyglot in lowered:
+            _reject_malicious_payload("The uploaded PDF contains unsupported active content.")
+
+    for token in _DANGEROUS_PDF_TOKENS:
+        if re.search(rb"(?i)" + re.escape(token) + rb"(?![A-Za-z])", payload):
+            _reject_malicious_payload(
+                "The uploaded PDF contains active, encrypted, or embedded content."
+            )
+
+    pages = len(_PDF_PAGE_RE.findall(payload))
+    if pages > MAX_PDF_PAGES:
+        _reject_malicious_payload("The uploaded PDF exceeds the maximum allowed page count.")
+
+    total_decompressed = 0
+    for match in _PDF_STREAM_RE.finditer(payload):
+        stream_bytes = match.group(1)
+        if not stream_bytes or not stream_bytes.startswith(b"\x78"):
+            continue
+        decompressor = zlib.decompressobj()
+        try:
+            chunk = decompressor.decompress(stream_bytes, MAX_DECOMPRESSED_STREAM_BYTES + 1)
+        except zlib.error:
+            continue
+        total_decompressed += len(chunk)
+        if (
+            len(chunk) > MAX_DECOMPRESSED_STREAM_BYTES
+            or total_decompressed > MAX_DECOMPRESSED_STREAM_BYTES
+        ):
+            _reject_malicious_payload("The uploaded PDF exceeds safe decompression limits.")
+
+
+def _validate_image_dimensions(width: int, height: int) -> None:
+    if (
+        width <= 0
+        or height <= 0
+        or width > MAX_IMAGE_DIMENSION
+        or height > MAX_IMAGE_DIMENSION
+        or (width * height) > MAX_IMAGE_PIXELS
+    ):
+        _reject_malicious_payload("The uploaded image dimensions exceed safe limits.")
+
+
+def inspect_image_safety(payload: bytes, media_type: str) -> None:
+    """Check PNG/JPEG frame dimensions when present and reject decompression bombs."""
+    lowered = payload.lower()
+    for polyglot in _POLYGLOT_PATTERNS:
+        if polyglot in lowered:
+            _reject_malicious_payload("The uploaded image contains unsupported content.")
+
+    if media_type == "image/png" and len(payload) >= 24 and payload[12:16] == b"IHDR":
+        width, height = struct.unpack(">II", payload[16:24])
+        _validate_image_dimensions(width, height)
+    elif media_type == "image/jpeg":
+        idx = 2
+        length = len(payload)
+        while idx + 4 < length:
+            if payload[idx] != 0xFF:
+                break
+            marker = payload[idx + 1]
+            idx += 2
+            if marker in {0xD8, 0xD9, 0x01} or 0xD0 <= marker <= 0xD7:
+                continue
+            if idx + 2 > length:
+                break
+            seg_len = struct.unpack(">H", payload[idx : idx + 2])[0]
+            if seg_len < 2 or idx + seg_len > length:
+                break
+            if marker in {0xC0, 0xC1, 0xC2} and seg_len >= 7:
+                height, width = struct.unpack(">HH", payload[idx + 3 : idx + 7])
+                _validate_image_dimensions(width, height)
+                break
+            idx += seg_len
+
+
 def validate_upload_bytes(
     *,
     payload: bytes,
@@ -109,6 +218,11 @@ def validate_upload_bytes(
             "The file content does not match the declared file type.",
             "correct_input",
         )
+    if detected == "application/pdf":
+        inspect_pdf_safety(payload)
+    else:
+        inspect_image_safety(payload, detected)
+
     digest = hashlib.sha256(payload).hexdigest()
     if digest != expected_sha256.lower():
         raise ApiError(

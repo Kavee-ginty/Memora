@@ -35,6 +35,7 @@ from memora.api.v1.schemas.identity import (
     SessionRevokeRequest,
 )
 from memora.core.config import Settings, get_settings
+from memora.core.resilience import CIRCUIT_BREAKERS, CircuitOpenError
 from memora.db.runtime import database_engine
 from memora.modules.identity.repository import IdentityRepository
 
@@ -66,6 +67,18 @@ class SupabaseAuthClient:
         self.publishable_key = publishable_key
 
     def revoke(self, access_token: str, scope: str) -> None:
+        breaker = CIRCUIT_BREAKERS.get("supabase_auth")
+        try:
+            breaker.before_call()
+        except CircuitOpenError as exc:
+            raise ApiError(
+                503,
+                "temporarily_unavailable",
+                "Session revocation is temporarily unavailable.",
+                "retry",
+                retryable=True,
+                retry_after_seconds=exc.retry_after_seconds,
+            ) from exc
         provider_scope = {
             "current": "local",
             "other_sessions": "others",
@@ -82,6 +95,7 @@ class SupabaseAuthClient:
         try:
             with urllib.request.urlopen(request, timeout=10) as response:
                 if response.status not in {200, 204}:
+                    breaker.record_failure()
                     raise ApiError(
                         503,
                         "temporarily_unavailable",
@@ -89,9 +103,12 @@ class SupabaseAuthClient:
                         "retry",
                         retryable=True,
                     )
+                breaker.record_success()
         except urllib.error.HTTPError as exc:
             if exc.code in {401, 404}:
+                breaker.record_success()
                 return
+            breaker.record_failure()
             raise ApiError(
                 503,
                 "temporarily_unavailable",
@@ -100,6 +117,7 @@ class SupabaseAuthClient:
                 retryable=True,
             ) from exc
         except urllib.error.URLError as exc:
+            breaker.record_failure()
             raise ApiError(
                 503,
                 "temporarily_unavailable",
