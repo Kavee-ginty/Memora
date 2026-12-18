@@ -48,7 +48,7 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T13 | Mission assembly and completion backend | **Done** | Ginodh | 7 | T06, T11, T12 | `task/T13-mission-backend` | Backend learning |
 | T14 | Mission mobile experience | **Done** | Ginodh | 7 | T07, T13 | `task/T14-mission-mobile` | Mobile feature |
 | T15 | Progress XP streak and reef backend | **Done** | Ginodh | 5 | T11, T13 | `task/T15-progress-backend` | Backend engagement |
-| T16 | Progress mobile experience | **Review** | Ginodh | 5 | T07, T15 | `task/T16-progress-mobile` | Mobile feature |
+| T16 | Progress mobile experience | **Done** | Ginodh | 5 | T07, T15 | `task/T16-progress-mobile` | Mobile feature |
 | T17 | Profile preferences and notifications backend | **Done** | Harsha | 4 | T06 | `task/T17-profile-backend` | Backend account |
 | T18 | Profile and settings mobile | **Done** | Codex | 4 | T07, T17 | `task/T18-profile-mobile` | Mobile feature |
 | T19 | Push notifications and deep links | **Review** | - | 4 | T07, T17 | `task/T19-push-deep-links` | Mobile and backend |
@@ -362,13 +362,19 @@ gaps and the limits on source verification and redistribution.
 
 ## 7 Current next action
 
-T01-T09, T11-T15, T17-T18, T20-T21 and T24 are Done.
-T22, T23 and T25 are Ready. T10, T16 and T19 are in Review. T26-T31 are Blocked.
+T01-T09, T11-T18, T20-T21 and T24 are Done.
+T22, T23 and T25 are Ready. T10 and T19 are in Review. T26-T31 are Blocked.
 
 The four merged tasks were checked against [develop CI](https://github.com/Kavee-ginty/Memora/actions/runs/47637812525)
 at `2e82e3f`. All four have completed prerequisites. Rechecking successors
-after T14 left T26 waiting for T10, T16, T19, T22 and T25, T27 waiting for
-T10, T16 and T19, and T29 waiting for T26, T27 and T28.
+after T16 left T26 waiting for T10, T19, T22 and T25, T27 waiting for
+T10 and T19, and T29 waiting for T26, T27 and T28.
+
+T16 completed in [PR #64](https://github.com/Kavee-ginty/Memora/pull/64)
+at [2b458f0](https://github.com/Kavee-ginty/Memora/commit/2b458f0a4fcb059729f962d73812a283492c8e67).
+The [progress evidence](../evidence/T16_Progress_Evidence.md) records
+approval of all five reef states, Android device checks and offline recovery.
+Spoken screen-reader checks remain for T27.
 
 T14 completed in [PR #62](https://github.com/Kavee-ginty/Memora/pull/62)
 at [`75450ab`](https://github.com/Kavee-ginty/Memora/commit/75450ab).
