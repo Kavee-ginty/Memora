@@ -18,6 +18,7 @@ import '../../../routing/app_routes.dart';
 import '../../auth/application/session_controller.dart';
 import '../../auth/domain/bootstrap_state.dart';
 import '../../profile/application/profile_controller.dart';
+import '../../progress/application/progress_controller.dart';
 import '../application/mission_controller.dart';
 import '../data/mission_repository.dart';
 
@@ -25,7 +26,15 @@ part 'mission_question.dart';
 part 'mission_image.dart';
 
 class TodayMissionButton extends ConsumerStatefulWidget {
-  const TodayMissionButton({super.key});
+  const TodayMissionButton({
+    super.key,
+    this.label = 'Today’s mission',
+    this.subjectId,
+    this.closeSheet = false,
+  });
+  final String label;
+  final String? subjectId;
+  final bool closeSheet;
   @override
   ConsumerState<TodayMissionButton> createState() => _TodayState();
 }
@@ -45,7 +54,7 @@ class _TodayState extends ConsumerState<TodayMissionButton> {
     return Column(
       children: [
         MemoraButton(
-          label: 'Today’s mission',
+          label: widget.label,
           isLoading: busy,
           onPressed: busy
               ? null
@@ -68,6 +77,8 @@ class _TodayState extends ConsumerState<TodayMissionButton> {
                       return;
                     }
                     if (m == null ||
+                        (widget.subjectId != null &&
+                            m.subjectId != widget.subjectId) ||
                         !data!.subjects.any((s) => s.id == m.subjectId)) {
                       throw StateError('Unavailable');
                     }
@@ -82,7 +93,9 @@ class _TodayState extends ConsumerState<TodayMissionButton> {
                             status: m.status.name,
                           ),
                         );
-                    context.go(
+                    final router = GoRouter.of(context);
+                    if (widget.closeSheet) Navigator.pop(context);
+                    router.go(
                       m.status == MissionSummaryStatusEnum.completed
                           ? '/missions/${m.id}/results'
                           : AppRoutes.missionPreviewPath(m.id),
@@ -166,7 +179,9 @@ class _FlowState extends ConsumerState<_Flow> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         controller.load(
-          resume: widget.itemId != null,
+          resume:
+              widget.itemId != null ||
+              GoRouterState.of(context).uri.queryParameters['resume'] == '1',
           feedbackId: explaining || widget.path.endsWith('/feedback')
               ? widget.itemId
               : null,
@@ -205,6 +220,15 @@ class _FlowState extends ConsumerState<_Flow> {
               status: status,
             ),
           );
+    }
+    if (s.paused || s.results != null) {
+      final owner = widget.access.owner;
+      ref.invalidate(homeReadProvider(owner));
+      if (s.results != null) {
+        ref.invalidate(seabedProvider(owner));
+        ref.invalidate(rewardsProvider(owner));
+        ref.invalidate(weekProvider);
+      }
     }
     if (s.paused) {
       home();

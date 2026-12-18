@@ -96,6 +96,8 @@ class _$HomeMissionStatusEnumSerializer
 
 class _$HomeMission extends HomeMission {
   @override
+  final Optional<int?> completedItemCount;
+  @override
   final Optional<MissionCompletionResult?> completionSummary;
   @override
   final int estimatedMinutes;
@@ -114,7 +116,8 @@ class _$HomeMission extends HomeMission {
       (HomeMissionBuilder()..update(updates))._build();
 
   _$HomeMission._(
-      {required this.completionSummary,
+      {required this.completedItemCount,
+      required this.completionSummary,
       required this.estimatedMinutes,
       required this.id,
       required this.missionDate,
@@ -133,6 +136,7 @@ class _$HomeMission extends HomeMission {
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
     return other is HomeMission &&
+        completedItemCount == other.completedItemCount &&
         completionSummary == other.completionSummary &&
         estimatedMinutes == other.estimatedMinutes &&
         id == other.id &&
@@ -145,6 +149,7 @@ class _$HomeMission extends HomeMission {
   @override
   int get hashCode {
     var _$hash = 0;
+    _$hash = $jc(_$hash, completedItemCount.hashCode);
     _$hash = $jc(_$hash, completionSummary.hashCode);
     _$hash = $jc(_$hash, estimatedMinutes.hashCode);
     _$hash = $jc(_$hash, id.hashCode);
@@ -159,6 +164,7 @@ class _$HomeMission extends HomeMission {
   @override
   String toString() {
     return (newBuiltValueToStringHelper(r'HomeMission')
+          ..add('completedItemCount', completedItemCount)
           ..add('completionSummary', completionSummary)
           ..add('estimatedMinutes', estimatedMinutes)
           ..add('id', id)
@@ -172,6 +178,11 @@ class _$HomeMission extends HomeMission {
 
 class HomeMissionBuilder implements Builder<HomeMission, HomeMissionBuilder> {
   _$HomeMission? _$v;
+
+  Optional<int?>? _completedItemCount;
+  Optional<int?>? get completedItemCount => _$this._completedItemCount;
+  set completedItemCount(Optional<int?>? completedItemCount) =>
+      _$this._completedItemCount = completedItemCount;
 
   Optional<MissionCompletionResult?>? _completionSummary;
   Optional<MissionCompletionResult?>? get completionSummary =>
@@ -213,6 +224,7 @@ class HomeMissionBuilder implements Builder<HomeMission, HomeMissionBuilder> {
   HomeMissionBuilder get _$this {
     final $v = _$v;
     if ($v != null) {
+      _completedItemCount = $v.completedItemCount;
       _completionSummary = $v.completionSummary;
       _estimatedMinutes = $v.estimatedMinutes;
       _id = $v.id;
@@ -241,6 +253,8 @@ class HomeMissionBuilder implements Builder<HomeMission, HomeMissionBuilder> {
   _$HomeMission _build() {
     final _$result = _$v ??
         _$HomeMission._(
+          completedItemCount: BuiltValueNullFieldError.checkNotNull(
+              completedItemCount, r'HomeMission', 'completedItemCount'),
           completionSummary: BuiltValueNullFieldError.checkNotNull(
               completionSummary, r'HomeMission', 'completionSummary'),
           estimatedMinutes: BuiltValueNullFieldError.checkNotNull(

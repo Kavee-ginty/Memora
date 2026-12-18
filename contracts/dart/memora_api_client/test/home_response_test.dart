@@ -7,6 +7,11 @@ void main() {
   // TODO add properties to the builder and call build()
 
   group(HomeResponse, () {
+    // Optional<Date?> localDate
+    test('to test the property `localDate`', () async {
+      // TODO
+    });
+
     // HomeMission mission
     test('to test the property `mission`', () async {
       // TODO
@@ -29,6 +34,11 @@ void main() {
 
     // int streakDays
     test('to test the property `streakDays`', () async {
+      // TODO
+    });
+
+    // Optional<String?> timezone
+    test('to test the property `timezone`', () async {
       // TODO
     });
 

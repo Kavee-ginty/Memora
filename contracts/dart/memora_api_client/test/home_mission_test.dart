@@ -7,6 +7,11 @@ void main() {
   // TODO add properties to the builder and call build()
 
   group(HomeMission, () {
+    // Optional<int?> completedItemCount
+    test('to test the property `completedItemCount`', () async {
+      // TODO
+    });
+
     // Optional<MissionCompletionResult?> completionSummary
     test('to test the property `completionSummary`', () async {
       // TODO

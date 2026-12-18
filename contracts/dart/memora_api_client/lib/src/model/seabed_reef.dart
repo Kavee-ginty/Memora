@@ -6,6 +6,7 @@
 import 'package:built_collection/built_collection.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
+import 'package:memora_api_client/src/optional.dart';
 
 part 'seabed_reef.g.dart';
 
@@ -15,10 +16,14 @@ part 'seabed_reef.g.dart';
 /// * [condition]
 /// * [dueMemoryCount]
 /// * [healthScore]
+/// * [lastMissionAt]
+/// * [nextReviewAt]
+/// * [pathMemories]
 /// * [prerequisiteRisk]
 /// * [projectedAt]
 /// * [projectionVersion]
 /// * [recentEvidenceScore]
+/// * [reviewedMemories]
 /// * [sourceWatermark]
 /// * [subjectId]
 /// * [subjectName]
@@ -34,6 +39,15 @@ abstract class SeabedReef implements Built<SeabedReef, SeabedReefBuilder> {
   @BuiltValueField(wireName: r'health_score')
   num get healthScore;
 
+  @BuiltValueField(wireName: r'last_mission_at')
+  Optional<String?> get lastMissionAt;
+
+  @BuiltValueField(wireName: r'next_review_at')
+  Optional<String?> get nextReviewAt;
+
+  @BuiltValueField(wireName: r'path_memories')
+  Optional<int?> get pathMemories;
+
   @BuiltValueField(wireName: r'prerequisite_risk')
   num get prerequisiteRisk;
 
@@ -45,6 +59,9 @@ abstract class SeabedReef implements Built<SeabedReef, SeabedReefBuilder> {
 
   @BuiltValueField(wireName: r'recent_evidence_score')
   num get recentEvidenceScore;
+
+  @BuiltValueField(wireName: r'reviewed_memories')
+  Optional<int?> get reviewedMemories;
 
   @BuiltValueField(wireName: r'source_watermark')
   String get sourceWatermark;
@@ -60,7 +77,11 @@ abstract class SeabedReef implements Built<SeabedReef, SeabedReefBuilder> {
   factory SeabedReef([void updates(SeabedReefBuilder b)]) = _$SeabedReef;
 
   @BuiltValueHook(initializeBuilder: true)
-  static void _defaults(SeabedReefBuilder b) => b;
+  static void _defaults(SeabedReefBuilder b) => b
+    ..lastMissionAt = Optional.absent()
+    ..nextReviewAt = Optional.absent()
+    ..pathMemories = Optional.absent()
+    ..reviewedMemories = Optional.absent();
 
   @BuiltValueSerializer(custom: true)
   static Serializer<SeabedReef> get serializer => _$SeabedReefSerializer();
@@ -93,6 +114,42 @@ class _$SeabedReefSerializer implements PrimitiveSerializer<SeabedReef> {
       object.healthScore,
       specifiedType: const FullType(num),
     );
+    if (object.lastMissionAt.isPresent) {
+      yield r'last_mission_at';
+      final optionalValue = object.lastMissionAt.value;
+      if (optionalValue == null) {
+        yield null;
+      } else {
+        yield serializers.serialize(
+          optionalValue,
+          specifiedType: const FullType.nullable(String),
+        );
+      }
+    }
+    if (object.nextReviewAt.isPresent) {
+      yield r'next_review_at';
+      final optionalValue = object.nextReviewAt.value;
+      if (optionalValue == null) {
+        yield null;
+      } else {
+        yield serializers.serialize(
+          optionalValue,
+          specifiedType: const FullType.nullable(String),
+        );
+      }
+    }
+    if (object.pathMemories.isPresent) {
+      yield r'path_memories';
+      final optionalValue = object.pathMemories.value;
+      if (optionalValue == null) {
+        yield null;
+      } else {
+        yield serializers.serialize(
+          optionalValue,
+          specifiedType: const FullType.nullable(int),
+        );
+      }
+    }
     yield r'prerequisite_risk';
     yield serializers.serialize(
       object.prerequisiteRisk,
@@ -113,6 +170,18 @@ class _$SeabedReefSerializer implements PrimitiveSerializer<SeabedReef> {
       object.recentEvidenceScore,
       specifiedType: const FullType(num),
     );
+    if (object.reviewedMemories.isPresent) {
+      yield r'reviewed_memories';
+      final optionalValue = object.reviewedMemories.value;
+      if (optionalValue == null) {
+        yield null;
+      } else {
+        yield serializers.serialize(
+          optionalValue,
+          specifiedType: const FullType.nullable(int),
+        );
+      }
+    }
     yield r'source_watermark';
     yield serializers.serialize(
       object.sourceWatermark,
@@ -174,6 +243,27 @@ class _$SeabedReefSerializer implements PrimitiveSerializer<SeabedReef> {
           ) as num;
           result.healthScore = valueDes;
           break;
+        case r'last_mission_at':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          result.lastMissionAt = Optional.present(valueDes);
+          break;
+        case r'next_review_at':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          result.nextReviewAt = Optional.present(valueDes);
+          break;
+        case r'path_memories':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(int),
+          ) as int?;
+          result.pathMemories = Optional.present(valueDes);
+          break;
         case r'prerequisite_risk':
           final valueDes = serializers.deserialize(
             value,
@@ -201,6 +291,13 @@ class _$SeabedReefSerializer implements PrimitiveSerializer<SeabedReef> {
             specifiedType: const FullType(num),
           ) as num;
           result.recentEvidenceScore = valueDes;
+          break;
+        case r'reviewed_memories':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(int),
+          ) as int?;
+          result.reviewedMemories = Optional.present(valueDes);
           break;
         case r'source_watermark':
           final valueDes = serializers.deserialize(

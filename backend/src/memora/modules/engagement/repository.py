@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -278,16 +278,20 @@ class EngagementRepository:
 
     def home(self, auth: AuthContext, *, now: datetime) -> dict[str, Any]:
         with self._connection(auth) as (connection, user_id):
-            local_today = connection.scalar(
-                text("SELECT timezone(default_timezone, :now)::date FROM users WHERE id=:user_id"),
+            local_today, timezone_name = connection.execute(
+                text(
+                    "SELECT timezone(default_timezone, :now)::date, default_timezone FROM users WHERE id=:user_id"
+                ),
                 {"now": now, "user_id": user_id},
-            )
+            ).one()
             mission = (
                 connection.execute(
                     text(
                         """
                     SELECT id, subject_id, status, mission_date, estimated_minutes,
-                           planned_item_count, completion_summary
+                           planned_item_count, completion_summary,
+                           (SELECT count(*) FROM mission_items i WHERE i.mission_id=missions.id
+                             AND i.user_id=:user_id AND i.status IN ('answered','skipped','cancelled')) AS completed_item_count
                     FROM missions WHERE user_id=:user_id AND mission_date=:local_today
                     ORDER BY mission_date DESC, sequence_no DESC LIMIT 1
                     """
@@ -297,29 +301,8 @@ class EngagementRepository:
                 .mappings()
                 .first()
             )
-            reef = (
-                connection.execute(
-                    text(
-                        """
-                    SELECT s.id AS subject_id,s.name AS subject_name,
-                      COALESCE(rp.condition,'new') condition,
-                      COALESCE(rp.health_score,0.5) health_score,
-                      COALESCE(rp.due_memory_count,0) due_memory_count,
-                      COALESCE(rp.prerequisite_risk,0) prerequisite_risk,
-                      COALESCE(rp.recent_evidence_score,0.5) recent_evidence_score,
-                      COALESCE(rp.projection_version,:version) projection_version,
-                      COALESCE(rp.source_watermark,'none:0') source_watermark,
-                      COALESCE(rp.projected_at,:now) projected_at
-                    FROM user_profiles up JOIN subjects s ON s.id=up.active_subject_id
-                    LEFT JOIN reef_projections rp ON rp.user_id=up.user_id AND rp.subject_id=s.id
-                    WHERE up.user_id=:user_id LIMIT 1
-                    """
-                    ),
-                    {"user_id": user_id, "version": REEF_POLICY_VERSION, "now": now},
-                )
-                .mappings()
-                .first()
-            )
+            reefs = self._subject_reefs(connection, user_id, now)
+            reef = reefs[0] if reefs else None
             balance = int(
                 connection.scalar(
                     text(
@@ -336,7 +319,7 @@ class EngagementRepository:
             )
             streak = self._current_streak(connection, user_id, local_today)
             if mission is None:
-                state = "setup" if reef is None else "cared_for"
+                state = "setup" if reef is None or not reef["path_memories"] else "cared_for"
             else:
                 state = {
                     "planned": "mission_ready",
@@ -351,47 +334,65 @@ class EngagementRepository:
                 "xp_balance": balance,
                 "streak_days": streak,
                 "server_time": now,
+                "local_date": local_today,
+                "timezone": timezone_name,
             }
+
+    @staticmethod
+    def _subject_reefs(
+        connection: Connection, user_id: UUID, now: datetime, subject_id: UUID | None = None
+    ) -> list[dict[str, Any]]:
+        # An active subject has a neutral reef even before the first projection.
+        rows = connection.execute(
+            text(
+                """
+                SELECT s.id AS subject_id, s.name AS subject_name,
+                  COALESCE(rp.condition,'new') condition,
+                  COALESCE(rp.health_score,0.5) health_score,
+                  care.due_now AS due_memory_count,
+                  COALESCE(rp.prerequisite_risk,0) prerequisite_risk,
+                  COALESCE(rp.recent_evidence_score,0.5) recent_evidence_score,
+                  COALESCE(rp.projection_version,:version) projection_version,
+                  COALESCE(rp.source_watermark,'none:0') source_watermark,
+                  COALESCE(rp.projected_at,:now) projected_at,
+                  care.path_memories, care.reviewed_memories, care.next_review_at,
+                  (SELECT max(m.completed_at) FROM missions m
+                   WHERE m.user_id=:user_id AND m.subject_id=s.id
+                     AND m.status='completed') AS last_mission_at
+                FROM subjects s
+                LEFT JOIN reef_projections rp ON rp.user_id=:user_id AND rp.subject_id=s.id
+                CROSS JOIN LATERAL (
+                  SELECT count(*) AS path_memories,
+                    count(*) FILTER (WHERE l.eligible_review_count>0) AS reviewed_memories,
+                    count(*) FILTER (WHERE l.next_review_at<=:now) AS due_now,
+                    min(l.next_review_at) AS next_review_at
+                  FROM learner_concept_states l JOIN concepts c ON c.id=l.concept_id
+                  WHERE l.user_id=:user_id AND c.subject_id=s.id
+                ) care
+                WHERE (rp.subject_id IS NOT NULL OR s.id=(
+                  SELECT active_subject_id FROM user_profiles WHERE user_id=:user_id))
+                  AND (CAST(:subject_id AS uuid) IS NULL OR s.id=:subject_id)
+                ORDER BY (s.id=(SELECT active_subject_id FROM user_profiles WHERE user_id=:user_id)) DESC,
+                         s.name,s.id
+                """
+            ),
+            {
+                "user_id": user_id,
+                "version": REEF_POLICY_VERSION,
+                "now": now,
+                "subject_id": subject_id,
+            },
+        ).mappings()
+        return [dict(row) for row in rows]
 
     def seabed(self, auth: AuthContext, *, now: datetime) -> list[dict[str, Any]]:
         with self._connection(auth) as (connection, user_id):
-            rows = connection.execute(
-                text(
-                    """
-                    SELECT s.id AS subject_id,s.name AS subject_name,
-                      COALESCE(rp.condition,'new') condition,
-                      COALESCE(rp.health_score,0.5) health_score,
-                      COALESCE(rp.due_memory_count,0) due_memory_count,
-                      COALESCE(rp.prerequisite_risk,0) prerequisite_risk,
-                      COALESCE(rp.recent_evidence_score,0.5) recent_evidence_score,
-                      COALESCE(rp.projection_version,:version) projection_version,
-                      COALESCE(rp.source_watermark,'none:0') source_watermark,
-                      COALESCE(rp.projected_at,:now) projected_at
-                    FROM user_profiles up JOIN subjects s ON s.id=up.active_subject_id
-                    LEFT JOIN reef_projections rp ON rp.user_id=up.user_id AND rp.subject_id=s.id
-                    WHERE up.user_id=:user_id ORDER BY s.name,s.id
-                    """
-                ),
-                {"user_id": user_id, "version": REEF_POLICY_VERSION, "now": now},
-            ).mappings()
-            return [dict(row) for row in rows]
+            return self._subject_reefs(connection, user_id, now)
 
     def reef(self, auth: AuthContext, subject_id: UUID) -> dict[str, Any]:
         with self._connection(auth) as (connection, user_id):
-            row = (
-                connection.execute(
-                    text(
-                        """
-                    SELECT rp.*, s.name AS subject_name FROM reef_projections rp
-                    JOIN subjects s ON s.id=rp.subject_id
-                    WHERE rp.user_id=:user_id AND rp.subject_id=:subject_id
-                    """
-                    ),
-                    {"user_id": user_id, "subject_id": subject_id},
-                )
-                .mappings()
-                .first()
-            )
+            rows = self._subject_reefs(connection, user_id, datetime.now(UTC), subject_id)
+            row = rows[0] if rows else None
             if row is None:
                 raise ApiError(404, "resource_not_found", "This reef is not available.")
             result = dict(row)
@@ -821,7 +822,7 @@ class EngagementRepository:
                   COALESCE(p.row_version,1) AS version
                 FROM reward_grants g JOIN reward_definitions d ON d.id=g.reward_definition_id
                 LEFT JOIN reward_placements p ON p.reward_grant_id=g.id
-                WHERE g.user_id=:u AND (:grant_id IS NULL OR g.id=:grant_id)
+                WHERE g.user_id=:u AND (CAST(:grant_id AS uuid) IS NULL OR g.id=:grant_id)
                 ORDER BY g.granted_at DESC,g.id DESC
                 """
             ),
