@@ -7,6 +7,7 @@ import 'package:built_collection/built_collection.dart';
 import 'package:memora_api_client/src/model/date.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
+import 'package:memora_api_client/src/optional.dart';
 
 part 'mission_summary.g.dart';
 
@@ -22,6 +23,7 @@ part 'mission_summary.g.dart';
 /// * [missionDate]
 /// * [missionTimezone]
 /// * [plannedItemCount]
+/// * [protectedCount]
 /// * [status]
 /// * [subjectId]
 /// * [version]
@@ -55,6 +57,9 @@ abstract class MissionSummary
   @BuiltValueField(wireName: r'planned_item_count')
   int get plannedItemCount;
 
+  @BuiltValueField(wireName: r'protected_count')
+  Optional<int?> get protectedCount;
+
   @BuiltValueField(wireName: r'status')
   MissionSummaryStatusEnum get status;
   // enum statusEnum {  planned,  started,  paused,  completed,  expired,  abandoned,  };
@@ -71,7 +76,8 @@ abstract class MissionSummary
       _$MissionSummary;
 
   @BuiltValueHook(initializeBuilder: true)
-  static void _defaults(MissionSummaryBuilder b) => b;
+  static void _defaults(MissionSummaryBuilder b) =>
+      b..protectedCount = Optional.absent();
 
   @BuiltValueSerializer(custom: true)
   static Serializer<MissionSummary> get serializer =>
@@ -138,6 +144,18 @@ class _$MissionSummarySerializer
       object.plannedItemCount,
       specifiedType: const FullType(int),
     );
+    if (object.protectedCount.isPresent) {
+      yield r'protected_count';
+      final optionalValue = object.protectedCount.value;
+      if (optionalValue == null) {
+        yield null;
+      } else {
+        yield serializers.serialize(
+          optionalValue,
+          specifiedType: const FullType.nullable(int),
+        );
+      }
+    }
     yield r'status';
     yield serializers.serialize(
       object.status,
@@ -241,6 +259,13 @@ class _$MissionSummarySerializer
             specifiedType: const FullType(int),
           ) as int;
           result.plannedItemCount = valueDes;
+          break;
+        case r'protected_count':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(int),
+          ) as int?;
+          result.protectedCount = Optional.present(valueDes);
           break;
         case r'status':
           final valueDes = serializers.deserialize(

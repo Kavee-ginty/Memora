@@ -17,6 +17,11 @@ void main() {
       // TODO
     });
 
+    // Optional<MissionMediaLinks?> mediaLinks
+    test('to test the property `mediaLinks`', () async {
+      // TODO
+    });
+
     // String missionId
     test('to test the property `missionId`', () async {
       // TODO

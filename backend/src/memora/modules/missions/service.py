@@ -17,17 +17,20 @@ from memora.api.v1.schemas.missions import (
     MissionCompletionResult,
     MissionItemResponse,
     MissionManifest,
+    MissionMediaLinks,
     MissionSummary,
     SubmitAttemptRequest,
     TodayMissionResponse,
 )
 from memora.core.config import Settings, get_settings
 from memora.db.runtime import database_engine
+from memora.modules.ingestion.storage import ObjectStorage, build_object_storage
 from memora.modules.missions.repository import MissionRepository
 
 
 class MissionService:
-    def __init__(self, repository: MissionRepository) -> None:
+    def __init__(self, repository: MissionRepository, storage: ObjectStorage | None = None) -> None:
+        self.storage = storage
         self.repository = repository
 
     def today(self, request: AuthenticatedRequest) -> TodayMissionResponse:
@@ -65,9 +68,19 @@ class MissionService:
     def item(
         self, request: AuthenticatedRequest, mission_id: UUID, item_id: UUID
     ) -> MissionItemResponse:
-        return MissionItemResponse.model_validate(
+        item = MissionItemResponse.model_validate(
             self.repository.get_item(request.context, mission_id, item_id)
         )
+        # Authorize the item first. Never sign a client-supplied object path.
+        if self.storage is not None:
+            urls = {}
+            for media in item.question.media:
+                if media.media_type in {"image", "diagram"}:
+                    key = f"question-media/{item.question.question_version_id}/{media.media_id}"
+                    urls[media.media_id] = self.storage.create_download_url(key, expires_in=120)
+            if urls:
+                item.media_links = MissionMediaLinks(urls=urls, expires_in_seconds=120)
+        return item
 
     def submit(
         self,
@@ -168,6 +181,7 @@ class MissionService:
             estimated_minutes=row["estimated_minutes"],
             planned_item_count=row["planned_item_count"],
             completed_item_count=row["completed_item_count"],
+            protected_count=row.get("protected_count"),
             current_item_id=row["current_item_id"],
             due_reason=row["due_reason"],
             expires_at=row["expires_at"],
@@ -193,4 +207,5 @@ def get_mission_service(
 ) -> MissionService:
     if settings.database_url is None:
         raise RuntimeError("MEMORA_DATABASE_URL is required")
-    return MissionService(MissionRepository(database_engine(settings.database_url)))
+    storage = build_object_storage(settings) if settings.object_storage_provider == "s3" else None
+    return MissionService(MissionRepository(database_engine(settings.database_url)), storage)

@@ -4,10 +4,12 @@
 
 // ignore_for_file: unused_element
 import 'package:memora_api_client/src/model/public_question.dart';
+import 'package:memora_api_client/src/model/mission_media_links.dart';
 import 'package:built_collection/built_collection.dart';
 import 'package:memora_api_client/src/model/attempt_result.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
+import 'package:memora_api_client/src/optional.dart';
 
 part 'mission_item_response.g.dart';
 
@@ -16,6 +18,7 @@ part 'mission_item_response.g.dart';
 /// Properties:
 /// * [dueReason]
 /// * [id]
+/// * [mediaLinks]
 /// * [missionId]
 /// * [missionType]
 /// * [position]
@@ -31,6 +34,9 @@ abstract class MissionItemResponse
 
   @BuiltValueField(wireName: r'id')
   String get id;
+
+  @BuiltValueField(wireName: r'media_links')
+  Optional<MissionMediaLinks?> get mediaLinks;
 
   @BuiltValueField(wireName: r'mission_id')
   String get missionId;
@@ -61,7 +67,8 @@ abstract class MissionItemResponse
       _$MissionItemResponse;
 
   @BuiltValueHook(initializeBuilder: true)
-  static void _defaults(MissionItemResponseBuilder b) => b;
+  static void _defaults(MissionItemResponseBuilder b) =>
+      b..mediaLinks = Optional.absent();
 
   @BuiltValueSerializer(custom: true)
   static Serializer<MissionItemResponse> get serializer =>
@@ -94,6 +101,18 @@ class _$MissionItemResponseSerializer
       object.id,
       specifiedType: const FullType(String),
     );
+    if (object.mediaLinks.isPresent) {
+      yield r'media_links';
+      final optionalValue = object.mediaLinks.value;
+      if (optionalValue == null) {
+        yield null;
+      } else {
+        yield serializers.serialize(
+          optionalValue,
+          specifiedType: const FullType.nullable(MissionMediaLinks),
+        );
+      }
+    }
     yield r'mission_id';
     yield serializers.serialize(
       object.missionId,
@@ -169,6 +188,13 @@ class _$MissionItemResponseSerializer
             specifiedType: const FullType(String),
           ) as String;
           result.id = valueDes;
+          break;
+        case r'media_links':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(MissionMediaLinks),
+          ) as MissionMediaLinks?;
+          result.mediaLinks = Optional.present(valueDes);
           break;
         case r'mission_id':
           final valueDes = serializers.deserialize(

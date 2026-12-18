@@ -62,6 +62,7 @@ import 'package:memora_api_client/src/model/mission_completion_result.dart';
 import 'package:memora_api_client/src/model/mission_item_response.dart';
 import 'package:memora_api_client/src/model/mission_manifest.dart';
 import 'package:memora_api_client/src/model/mission_manifest_item.dart';
+import 'package:memora_api_client/src/model/mission_media_links.dart';
 import 'package:memora_api_client/src/model/mission_reef_result.dart';
 import 'package:memora_api_client/src/model/mission_reward_grant.dart';
 import 'package:memora_api_client/src/model/mission_streak_result.dart';
@@ -172,6 +173,7 @@ part 'serializers.g.dart';
   MissionItemResponse,
   MissionManifest,
   MissionManifestItem,
+  MissionMediaLinks,
   MissionReefResult,
   MissionRewardGrant,
   MissionStreakResult,

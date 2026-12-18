@@ -10,23 +10,28 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from pydantic import SecretStr
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 
 from memora.api.errors import ApiError
-from memora.api.security import AuthContext
+from memora.api.security import AuthContext, AuthenticatedRequest
 from memora.db.seed import seed_database
 from memora.modules.engagement.repository import EngagementRepository
+from memora.modules.ingestion.storage import ObjectStorage
 from memora.modules.missions.repository import MissionRepository
+from memora.modules.missions.service import MissionService
 from memora.modules.questions.models import QuestionImportBundle, SingleChoiceAnswer
 from memora.modules.questions.repository import QuestionImportRepository
 from memora.modules.questions.validation import validate_question_import
+from memora.worker.engagement import handle_engagement_job
 from memora.worker.memory import map_outbox_event, process_next_job
 
 BACKEND_ROOT = Path(__file__).parents[1]
@@ -327,6 +332,37 @@ def test_full_lifecycle_is_owner_scoped_idempotent_and_outbox_driven(
 
     item_payload = repository.get_item(auth(owner_subject), planned["id"], first_item["id"])
     assert all("is_correct" not in option for option in item_payload["question"]["options"])
+    storage = Mock(spec=ObjectStorage)
+    storage.create_download_url.return_value = "https://media.invalid/fixture"
+    service = MissionService(repository, storage)
+    with pytest.raises(ApiError) as denied:
+        service.item(
+            AuthenticatedRequest(auth(other_subject), SecretStr("fixture")),
+            planned["id"],
+            first_item["id"],
+        )
+    assert denied.value.status_code == 404
+    storage.create_download_url.assert_not_called()
+    # Existing shared test questions may win the planner's UUID tie-break.
+    # Supply the diagram on the real authorized payload for this signing check.
+    item_payload["question"]["media"] = [
+        {"media_type": "diagram", "media_id": "figure-1", "alt_text": "A synthetic diagram."}
+    ]
+    diagram_repository = Mock(spec=MissionRepository)
+    diagram_repository.get_item.return_value = item_payload
+    authorized = MissionService(diagram_repository, storage).item(
+        AuthenticatedRequest(auth(owner_subject), SecretStr("fixture")),
+        planned["id"],
+        first_item["id"],
+    )
+    assert authorized.result is None
+    assert authorized.media_links is not None
+    assert authorized.media_links.expires_in_seconds == 120
+    storage.create_download_url.assert_called_once_with(
+        f"question-media/{authorized.question.question_version_id}/figure-1", expires_in=120
+    )
+    assert "expected_answer" not in authorized.model_dump_json()
+    assert "media.invalid" not in repr(authorized)
 
     operation_id = uuid4()
     wrong_hash = "2" * 64
@@ -360,6 +396,10 @@ def test_full_lifecycle_is_owner_scoped_idempotent_and_outbox_driven(
         correlation_id=uuid4(),
         now=NOW,
     )
+    assert item_payload["result"] is None
+    assert wrong["expected_answer"] == "Option B"
+    assert duplicate["expected_answer"] == wrong["expected_answer"]
+    assert wrong["protected_count"] == 0
     assert wrong["outcome"] == "weak"
     assert wrong["repair_action"] == "repair_inserted"
     assert duplicate["attempt_id"] == wrong["attempt_id"]
@@ -445,6 +485,11 @@ def test_full_lifecycle_is_owner_scoped_idempotent_and_outbox_driven(
     completion_events = [row for row in rows if row["event_type"] == "mission.completed"]
     assert len(attempt_events) == 2
     assert len(completion_events) == 1
+    job = {"payload": {"outbox_event_id": str(completion_events[0]["id"])}}
+    # Exercise the real role boundary. A skipped dependency or permission
+    # failure must not be mistaken for a pending memory update.
+    with pytest.raises(RuntimeError, match="memory_dependency_pending"):
+        handle_engagement_job(database, job, now=NOW)
     evidence = map_outbox_event(
         str(attempt_events[0]["aggregate_type"]),
         str(attempt_events[0]["event_type"]),
@@ -508,10 +553,10 @@ def test_full_lifecycle_is_owner_scoped_idempotent_and_outbox_driven(
                     reward_code,reward_type,title,asset_key,xp_threshold,status
                 ) VALUES (
                     :code,'decoration','Integration reward','test/reward',1,'approved'
-                )
+                ) ON CONFLICT (reward_code) DO NOTHING
                 """
             ),
-            {"code": f"integration-{uuid4()}"},
+            {"code": "integration-t13-lifecycle"},
         )
 
     engagement = EngagementRepository(database)
@@ -752,6 +797,8 @@ def test_concurrent_start_answer_and_completion_converge(database: Engine) -> No
         )
     )
     assert len({result["attempt_id"] for result in answers}) == 1
+    assert all(answer["protected_count"] == 1 for answer in answers)
+    assert repository.get_mission(auth(subject), planned["id"])["protected_count"] == 1
 
     complete_key = f"complete-{uuid4()}"
     completions = run_concurrently(

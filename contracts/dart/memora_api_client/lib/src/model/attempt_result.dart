@@ -6,6 +6,7 @@
 import 'package:built_collection/built_collection.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
+import 'package:memora_api_client/src/optional.dart';
 
 part 'attempt_result.g.dart';
 
@@ -14,6 +15,7 @@ part 'attempt_result.g.dart';
 /// Properties:
 /// * [attemptId]
 /// * [canComplete]
+/// * [expectedAnswer]
 /// * [explanation]
 /// * [explanationAvailable]
 /// * [feedback]
@@ -21,6 +23,7 @@ part 'attempt_result.g.dart';
 /// * [influenceLimited]
 /// * [nextItemId]
 /// * [outcome]
+/// * [protectedCount]
 /// * [repairAction]
 @BuiltValue()
 abstract class AttemptResult
@@ -30,6 +33,9 @@ abstract class AttemptResult
 
   @BuiltValueField(wireName: r'can_complete')
   bool get canComplete;
+
+  @BuiltValueField(wireName: r'expected_answer')
+  Optional<String?> get expectedAnswer;
 
   @BuiltValueField(wireName: r'explanation')
   String? get explanation;
@@ -54,6 +60,9 @@ abstract class AttemptResult
   AttemptResultOutcomeEnum get outcome;
   // enum outcomeEnum {  recalled,  partial,  uncertain,  weak,  skipped,  };
 
+  @BuiltValueField(wireName: r'protected_count')
+  Optional<int?> get protectedCount;
+
   @BuiltValueField(wireName: r'repair_action')
   AttemptResultRepairActionEnum get repairAction;
   // enum repairActionEnum {  none,  repair_inserted,  review_concept,  confirm_or_appeal,  };
@@ -64,7 +73,9 @@ abstract class AttemptResult
       _$AttemptResult;
 
   @BuiltValueHook(initializeBuilder: true)
-  static void _defaults(AttemptResultBuilder b) => b;
+  static void _defaults(AttemptResultBuilder b) => b
+    ..expectedAnswer = Optional.absent()
+    ..protectedCount = Optional.absent();
 
   @BuiltValueSerializer(custom: true)
   static Serializer<AttemptResult> get serializer =>
@@ -95,6 +106,18 @@ class _$AttemptResultSerializer implements PrimitiveSerializer<AttemptResult> {
       object.canComplete,
       specifiedType: const FullType(bool),
     );
+    if (object.expectedAnswer.isPresent) {
+      yield r'expected_answer';
+      final optionalValue = object.expectedAnswer.value;
+      if (optionalValue == null) {
+        yield null;
+      } else {
+        yield serializers.serialize(
+          optionalValue,
+          specifiedType: const FullType.nullable(String),
+        );
+      }
+    }
     yield r'explanation';
     yield object.explanation == null
         ? null
@@ -134,6 +157,18 @@ class _$AttemptResultSerializer implements PrimitiveSerializer<AttemptResult> {
       object.outcome,
       specifiedType: const FullType(AttemptResultOutcomeEnum),
     );
+    if (object.protectedCount.isPresent) {
+      yield r'protected_count';
+      final optionalValue = object.protectedCount.value;
+      if (optionalValue == null) {
+        yield null;
+      } else {
+        yield serializers.serialize(
+          optionalValue,
+          specifiedType: const FullType.nullable(int),
+        );
+      }
+    }
     yield r'repair_action';
     yield serializers.serialize(
       object.repairAction,
@@ -178,6 +213,13 @@ class _$AttemptResultSerializer implements PrimitiveSerializer<AttemptResult> {
             specifiedType: const FullType(bool),
           ) as bool;
           result.canComplete = valueDes;
+          break;
+        case r'expected_answer':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          result.expectedAnswer = Optional.present(valueDes);
           break;
         case r'explanation':
           final valueDes = serializers.deserialize(
@@ -229,6 +271,13 @@ class _$AttemptResultSerializer implements PrimitiveSerializer<AttemptResult> {
             specifiedType: const FullType(AttemptResultOutcomeEnum),
           ) as AttemptResultOutcomeEnum;
           result.outcome = valueDes;
+          break;
+        case r'protected_count':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(int),
+          ) as int?;
+          result.protectedCount = Optional.present(valueDes);
           break;
         case r'repair_action':
           final valueDes = serializers.deserialize(
