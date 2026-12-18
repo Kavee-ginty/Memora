@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   backend:
+    needs: compose
+    if: contains(fromJSON(needs.compose.outputs.jobs), 'backend')
     name: Backend format, lint and tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -48,6 +50,8 @@ jobs:
           fi
 
   flutter:
+    needs: compose
+    if: contains(fromJSON(needs.compose.outputs.jobs), 'flutter')
     name: Flutter format, analyze and tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -75,14 +79,24 @@ jobs:
         run: flutter test
 
   compose:
-    name: Compose configuration
+    name: Compose configuration and check selection
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Test check selection
+        run: python3 -m unittest discover -s .github/scripts
+      - name: Select checks for the merged changes
+        id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 .github/scripts/ci_plan.py >> "$GITHUB_OUTPUT"
       - name: Validate Compose configuration
         run: |
           docker compose --env-file .env.example -f infra/compose.yaml config --quiet
@@ -93,6 +107,8 @@ jobs:
           bash -n infra/development/deploy.sh
 
   migrations:
+    needs: compose
+    if: contains(fromJSON(needs.compose.outputs.jobs), 'migrations')
     name: Migration checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -171,6 +187,8 @@ jobs:
           python -m pytest tests/test_privacy_db_contracts.py
 
   contracts:
+    needs: compose
+    if: contains(fromJSON(needs.compose.outputs.jobs), 'contracts')
     name: OpenAPI and Dart client
     uses: ./.github/workflows/contracts.yml
 
@@ -224,39 +242,10 @@ jobs:
             --skip-dirs mobile/.dart_tool \
             /repo
 
-  flutter-build-needed:
-    name: Check Flutter APK build trigger
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      run: ${{ steps.check.outputs.run }}
-    steps:
-      - name: Check out repository
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Determine whether debug APK build is needed
-        id: check
-        shell: bash
-        run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          base_sha="${{ github.event.pull_request.base.sha }}"
-          head_sha="${{ github.event.pull_request.head.sha }}"
-          if git diff --name-only "$base_sha" "$head_sha" | grep -Eq '^mobile/(android/|pubspec\.)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-
   flutter-build:
+    needs: compose
+    if: contains(fromJSON(needs.compose.outputs.jobs), 'flutter-build')
     name: Flutter debug APK
-    needs: flutter-build-needed
-    if: needs.flutter-build-needed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -300,6 +289,8 @@ jobs:
           retention-days: 7
 
   container:
+    needs: compose
+    if: contains(fromJSON(needs.compose.outputs.jobs), 'container')
     name: Backend container build
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -375,36 +366,24 @@ jobs:
       - migrations
       - contracts
       - security
-      - flutter-build-needed
       - flutter-build
       - container
     if: always()
     steps:
       - name: Verify required jobs passed
         env:
-          BACKEND_RESULT: ${{ needs.backend.result }}
-          FLUTTER_RESULT: ${{ needs.flutter.result }}
-          COMPOSE_RESULT: ${{ needs.compose.result }}
-          MIGRATIONS_RESULT: ${{ needs.migrations.result }}
-          CONTRACTS_RESULT: ${{ needs.contracts.result }}
-          SECURITY_RESULT: ${{ needs.security.result }}
-          FLUTTER_BUILD_NEEDED: ${{ needs.flutter-build-needed.outputs.run }}
-          FLUTTER_BUILD_RESULT: ${{ needs.flutter-build.result }}
-          CONTAINER_RESULT: ${{ needs.container.result }}
+          RESULTS: ${{ toJSON(needs) }}
+        shell: python
         run: |
-          printf 'backend=%s\nflutter=%s\ncompose=%s\nmigrations=%s\ncontracts=%s\nsecurity=%s\nflutter-build-needed=%s\nflutter-build=%s\ncontainer=%s\n' \
-            "$BACKEND_RESULT" "$FLUTTER_RESULT" "$COMPOSE_RESULT" "$MIGRATIONS_RESULT" \
-            "$CONTRACTS_RESULT" "$SECURITY_RESULT" "$FLUTTER_BUILD_NEEDED" "$FLUTTER_BUILD_RESULT" "$CONTAINER_RESULT"
-          test "$BACKEND_RESULT" = "success"
-          test "$FLUTTER_RESULT" = "success"
-          test "$COMPOSE_RESULT" = "success"
-          test "$MIGRATIONS_RESULT" = "success"
-          test "$CONTRACTS_RESULT" = "success"
-          test "$SECURITY_RESULT" = "success"
-          if [ "$FLUTTER_BUILD_NEEDED" = "true" ]; then
-            test "$FLUTTER_BUILD_RESULT" = "success"
-          else
-            test "$FLUTTER_BUILD_NEEDED" = "false"
-            test "$FLUTTER_BUILD_RESULT" = "skipped"
-          fi
-          test "$CONTAINER_RESULT" = "success"
+          import json
+          import os
+
+          results = json.loads(os.environ["RESULTS"])
+          required = {"compose", "security"}
+          required.update(json.loads(results["compose"]["outputs"]["jobs"]))
+          if not required.issubset(results):
+              raise SystemExit(f"Missing checks: {required.difference(results)}")
+          for job, details in results.items():
+              expected = "success" if job in required else "skipped"
+              if details["result"] != expected:
+                  raise SystemExit(f"{job}: expected {expected}, got {details['result']}")

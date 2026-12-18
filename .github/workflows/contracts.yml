@@ -1,21 +1,6 @@
 name: API contracts
 
 on:
-  pull_request:
-    paths:
-      - "backend/**"
-      - "contracts/**"
-      - "tools/contracts/**"
-      - ".github/workflows/contracts.yml"
-  push:
-    branches:
-      - develop
-      - main
-    paths:
-      - "backend/**"
-      - "contracts/**"
-      - "tools/contracts/**"
-      - ".github/workflows/contracts.yml"
   workflow_call:
 
 permissions:
