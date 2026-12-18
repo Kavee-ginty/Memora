@@ -1,0 +1,99 @@
+{
+  "title": "Memora Operational & Security Overview (TRD 17.1)",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "tags": ["memora", "observability", "security"],
+  "panels": [
+    {
+      "id": 1,
+      "title": "API Request Rate by Route Class & Status",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum by (route_class, status_class) (rate(memora_api_requests_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "API p95 Latency (ms) by Route Class",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, route_class) (rate(memora_api_request_duration_ms_bucket[5m])))"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Worker Jobs by Type & State",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum by (job_type, state) (rate(memora_worker_jobs_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Worker Queue Age p95 (ms)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, job_type) (rate(memora_worker_job_queue_age_ms_bucket[10m])))"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Database Operations & Errors by Query Class",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum by (query_class, outcome) (rate(memora_db_operations_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Database Pool Checked-Out Connections",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "max(memora_db_pool_checked_out)"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "AI Operations by Model & Validation Outcome",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum by (task, model, validation_outcome) (rate(memora_ai_operations_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Learning Outcome Bands (Anonymized)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum by (mission_type, source_class, outcome_band) (rate(memora_learning_outcomes_total[15m]))"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Security Events (Auth Denials, Rate Limits, Circuit Breakers)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum by (event_type, outcome, route_class) (rate(memora_security_events_total[5m]))"
+        }
+      ]
+    }
+  ]
+}
