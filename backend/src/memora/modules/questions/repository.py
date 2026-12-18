@@ -18,6 +18,7 @@ from sqlalchemy import Connection, Engine, text
 
 from memora.api.errors import ApiError
 from memora.api.security import AuthContext
+from memora.core.audit import record_audit_event
 from memora.modules.questions.constants import (
     ATTEMPT_EVIDENCE_ELIGIBLE,
     ATTEMPT_EVIDENCE_LIMITED,
@@ -128,6 +129,20 @@ class QuestionReportRepository:
                 "createQuestionReport",
                 idempotency_key,
                 str(report_id),
+            )
+            record_audit_event(
+                connection,
+                actor_type="user",
+                actor_id=str(user_id),
+                action="question_report.submitted",
+                resource_type="question_report",
+                resource_id=report_id,
+                authorization_context={"role": auth.role},
+                outcome="succeeded",
+                safe_metadata={
+                    "report_type": report_type,
+                    "question_version_id": str(question_version_id),
+                },
             )
             return self._report_by_id(connection, user_id, report_id), True
 

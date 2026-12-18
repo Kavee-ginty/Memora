@@ -12,6 +12,7 @@ from sqlalchemy import Connection, Engine, text
 
 from memora.api.errors import ApiError
 from memora.api.security import AuthContext
+from memora.core.audit import record_audit_event
 
 
 class IdentityRepository:
@@ -438,6 +439,21 @@ class IdentityRepository:
             self._complete_idempotency(
                 connection, user_id, "acceptConsent", idempotency_key, str(consent_id)
             )
+            record_audit_event(
+                connection,
+                actor_type="user",
+                actor_id=str(user_id),
+                action="consent.accepted",
+                resource_type="consent_record",
+                resource_id=consent_id,
+                authorization_context={"role": auth.role},
+                outcome="succeeded",
+                safe_metadata={
+                    "policy_id": policy_id,
+                    "policy_version": policy_version,
+                    "accepted_scopes": accepted_scopes,
+                },
+            )
             return {
                 "id": consent_id,
                 "policy_id": policy_id,
@@ -558,11 +574,22 @@ class IdentityRepository:
                 idempotency_key,
                 json.dumps(result, default=str, sort_keys=True),
             )
+            record_audit_event(
+                connection,
+                actor_type="user",
+                actor_id=str(user_id),
+                action="device.registered",
+                resource_type="device_registration",
+                resource_id=device_id,
+                authorization_context={"role": auth.role},
+                outcome="succeeded",
+                safe_metadata={"platform": platform, "created": existing is None},
+            )
             return result, existing is None
 
     def delete_device(self, auth: AuthContext, device_id: UUID) -> None:
         with self._connection(auth) as (connection, user_id):
-            connection.execute(
+            cursor = connection.execute(
                 text(
                     """
                     UPDATE device_registrations
@@ -575,6 +602,17 @@ class IdentityRepository:
                 ),
                 {"device_id": device_id, "user_id": user_id},
             )
+            if cursor.rowcount and cursor.rowcount > 0:
+                record_audit_event(
+                    connection,
+                    actor_type="user",
+                    actor_id=str(user_id),
+                    action="device.revoked",
+                    resource_type="device_registration",
+                    resource_id=device_id,
+                    authorization_context={"role": auth.role},
+                    outcome="succeeded",
+                )
 
     @staticmethod
     def _profile_row(connection: Connection, user_id: UUID) -> dict[str, Any]:
