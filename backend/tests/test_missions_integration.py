@@ -241,7 +241,19 @@ def test_full_lifecycle_is_owner_scoped_idempotent_and_outbox_driven(
                 "curriculum_id": CURRICULUM_ID,
             },
         )
+    engagement = EngagementRepository(database)
+    assert engagement.home(auth(owner_subject), now=NOW)["state"] == "setup"
     prepare_due_work(database, owner_id)
+    initial = engagement.reef(auth(owner_subject), SUBJECT_ID)
+    assert initial["condition"] == "new"
+    assert initial["path_memories"] == 1
+    assert engagement.home(auth(owner_subject), now=NOW)["reef"]["due_memory_count"] == 1
+    assert initial["next_review_at"] == NOW - timedelta(hours=1)
+    assert initial["last_mission_at"] is None
+    assert engagement.seabed(auth(other_subject), now=NOW) == []
+    with pytest.raises(ApiError) as denied:
+        engagement.reef(auth(other_subject), SUBJECT_ID)
+    assert denied.value.status_code == 404
     repository = MissionRepository(database)
 
     planned = repository.today(auth(owner_subject), now=NOW)
@@ -628,6 +640,13 @@ def test_full_lifecycle_is_owner_scoped_idempotent_and_outbox_driven(
         end=NOW.date(),
         timezone="Asia/Colombo",
     )
+    assert home["mission"]["completed_item_count"] == 2
+    assert home["timezone"] == "Asia/Colombo"
+    assert home["local_date"] == NOW.date()
+    reef = engagement.seabed(auth(owner_subject), now=NOW)[0]
+    assert reef["last_mission_at"] is not None
+    assert reef["path_memories"] == 1
+    assert reef["reviewed_memories"] <= reef["path_memories"]
     assert home["xp_balance"] == 15
     assert home["streak_days"] == 1
     assert home["reef"]["condition"] == applied["reef_after"]["condition"]

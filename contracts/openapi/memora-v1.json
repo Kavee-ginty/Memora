@@ -1354,6 +1354,18 @@
       },
       "HomeMission": {
         "properties": {
+          "completed_item_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed Item Count"
+          },
           "completion_summary": {
             "anyOf": [
               {
@@ -1417,6 +1429,18 @@
       },
       "HomeResponse": {
         "properties": {
+          "local_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Date"
+          },
           "mission": {
             "anyOf": [
               {
@@ -1456,6 +1480,17 @@
             "minimum": 0.0,
             "title": "Streak Days",
             "type": "integer"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
           },
           "xp_balance": {
             "minimum": 0.0,
@@ -3720,6 +3755,40 @@
             "title": "Health Score",
             "type": "number"
           },
+          "last_mission_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Mission At"
+          },
+          "next_review_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Review At"
+          },
+          "path_memories": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path Memories"
+          },
           "prerequisite_risk": {
             "maximum": 1.0,
             "minimum": 0.0,
@@ -3739,6 +3808,18 @@
             "minimum": 0.0,
             "title": "Recent Evidence Score",
             "type": "number"
+          },
+          "reviewed_memories": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Memories"
           },
           "rewards": {
             "items": {
@@ -4159,6 +4240,40 @@
             "title": "Health Score",
             "type": "number"
           },
+          "last_mission_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Mission At"
+          },
+          "next_review_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Review At"
+          },
+          "path_memories": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path Memories"
+          },
           "prerequisite_risk": {
             "maximum": 1.0,
             "minimum": 0.0,
@@ -4178,6 +4293,18 @@
             "minimum": 0.0,
             "title": "Recent Evidence Score",
             "type": "number"
+          },
+          "reviewed_memories": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Memories"
           },
           "source_watermark": {
             "title": "Source Watermark",

@@ -26,6 +26,10 @@ NORMALIZED_MARKDOWN_FILES = frozenset(
     {
         "doc/AccessibilityPreferences.md",
         "doc/AttemptResult.md",
+        "doc/HomeMission.md",
+        "doc/HomeResponse.md",
+        "doc/ReefDetail.md",
+        "doc/SeabedReef.md",
         "doc/MissionCompletionResult.md",
         "doc/MissionItemResponse.md",
         "doc/MissionMediaLinks.md",

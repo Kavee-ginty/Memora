@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
+import '../golden_fonts.dart';
+
 import 'package:memora_mobile/src/theme/memora_theme.dart';
 
 import 'package:dio/dio.dart';
@@ -336,37 +337,9 @@ Future<void> tap(WidgetTester t, String label) async {
   await t.pumpAndSettle();
 }
 
-Future<void> _loadFonts() async {
-  for (final family in ['Exo', 'Inter']) {
-    await (FontLoader(
-      family,
-    )..addFont(rootBundle.load('assets/fonts/$family-400.ttf'))).load();
-  }
-  var directory = File(Platform.resolvedExecutable).parent;
-  while (!directory.path.toLowerCase().endsWith(
-    '${Platform.pathSeparator}cache',
-  )) {
-    final parent = directory.parent;
-    if (parent.path == directory.path) {
-      throw StateError('Flutter cache not found');
-    }
-    directory = parent;
-  }
-  final icons = Directory('${directory.path}/artifacts/material_fonts')
-      .listSync()
-      .whereType<File>()
-      .firstWhere(
-        (file) => file.path.toLowerCase().endsWith('materialicons-regular.otf'),
-      );
-  final bytes = await icons.readAsBytes();
-  await (FontLoader(
-    'MaterialIcons',
-  )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  if (Platform.isWindows) setUpAll(_loadFonts);
+  if (Platform.isWindows) setUpAll(loadGoldenFonts);
   test('every mission route requires an active owned session', () {
     for (final suffix in [
       'preview',
