@@ -55,7 +55,7 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T20 | Privacy export and deletion backend | **Done** | Dima | 5 | T06, T04 | `task/T20-privacy-backend` | Backend privacy |
 | T21 | Privacy mobile experience | **Done** | Neleesha Peiris | 3 | T07, T20 | `task/T21-privacy-mobile` | Mobile feature |
 | T22 | Offline sync and idempotency hardening | **Ready** | - | 6 | T09, T13, T07 | `task/T22-offline-idempotency` | Cross-platform |
-| T23 | Observability and security hardening | **Ready** | - | 5 | T02, T09, T13, T17, T20 | `task/T23-security-observability` | Platform |
+| T23 | Observability and security hardening | **In Progress** | Dima | 5 | T02, T09, T13, T17, T20 | `task/T23-security-observability` | Platform |
 | T24 | Verified Physics pilot content | **Review** | Neleesha | 6 | T08, T12 | `task/T24-physics-content` | Academic content |
 | T25 | API contract and authorization tests | **Ready** | - | 5 | T09, T13, T15, T17, T20 | `task/T25-api-auth-tests` | QA and backend |
 | T26 | Cross-feature end-to-end integration | Blocked | - | 6 | T10, T14, T16, T18, T19, T21, T22, T25 | `task/T26-e2e-integration` | Integration |
