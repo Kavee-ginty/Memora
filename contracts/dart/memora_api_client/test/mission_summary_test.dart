@@ -52,6 +52,11 @@ void main() {
       // TODO
     });
 
+    // Optional<int?> protectedCount
+    test('to test the property `protectedCount`', () async {
+      // TODO
+    });
+
     // String status
     test('to test the property `status`', () async {
       // TODO

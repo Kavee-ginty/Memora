@@ -17,6 +17,11 @@ void main() {
       // TODO
     });
 
+    // Optional<String?> expectedAnswer
+    test('to test the property `expectedAnswer`', () async {
+      // TODO
+    });
+
     // String explanation
     test('to test the property `explanation`', () async {
       // TODO
@@ -49,6 +54,11 @@ void main() {
 
     // String outcome
     test('to test the property `outcome`', () async {
+      // TODO
+    });
+
+    // Optional<int?> protectedCount
+    test('to test the property `protectedCount`', () async {
       // TODO
     });
 

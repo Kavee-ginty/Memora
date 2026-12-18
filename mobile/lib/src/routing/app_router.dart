@@ -34,6 +34,7 @@ import '../features/profile/application/profile_controller.dart';
 import '../features/profile/presentation/profile_settings_screen.dart';
 import '../features/progress/presentation/progress_entry_screen.dart';
 import '../features/quiz/presentation/quiz_screen.dart';
+import '../features/mission/presentation/mission_screen.dart';
 import 'app_routes.dart';
 import 'root_shell.dart';
 import 'route_guard.dart';
@@ -286,22 +287,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
-      GoRoute(
-        path: AppRoutes.missionPreview,
-        name: 'missionPreview',
-        pageBuilder: (context, state) => _buildPage(
-          context,
-          state,
-          const AuthorizedPlaceholderScreen(
-            title: 'Mission preview',
-            message:
-                'This mission is authorized for your account. The full preview '
-                'and start flow are owned by a later milestone.',
-            backLabel: 'Back to Home',
-            backPath: AppRoutes.home,
+      for (final route in const {
+        'missionPreview': AppRoutes.missionPreview,
+        'mission': AppRoutes.missionItem,
+        'missionFeedback': AppRoutes.missionFeedback,
+        'explanation': AppRoutes.missionExplanation,
+        'missionResults': AppRoutes.missionResults,
+      }.entries)
+        GoRoute(
+          path: route.value,
+          name: route.key,
+          pageBuilder: (context, state) => NoTransitionPage<void>(
+            key: ValueKey('mission-${state.pathParameters['missionId']}'),
+            child: MissionScreen(
+              path: state.uri.path,
+              itemId: state.pathParameters['itemId'],
+            ),
           ),
         ),
-      ),
 
       // Future/Placeholder Features
       GoRoute(

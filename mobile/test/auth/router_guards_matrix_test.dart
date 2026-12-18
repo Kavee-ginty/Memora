@@ -412,24 +412,25 @@ void main() {
       expect(find.text('We could not find that page'), findsOneWidget);
     });
 
-    testWidgets('Valid mission preview reaches the safe placeholder', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        createTestApp(
-          initialState: AppSessionState.active(
-            session: const AuthSession(accessToken: 'token', userId: 'usr_1'),
-            bootstrapData: activeBootstrap(),
+    testWidgets(
+      'Valid mission preview offers a safe return on connection failure',
+      (tester) async {
+        await tester.pumpWidget(
+          createTestApp(
+            initialState: AppSessionState.active(
+              session: const AuthSession(accessToken: 'token', userId: 'usr_1'),
+              bootstrapData: activeBootstrap(),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      await goTo(tester, AppRoutes.missionPreviewPath(missionId));
+        await goTo(tester, AppRoutes.missionPreviewPath(missionId));
 
-      expect(find.text('Mission preview'), findsWidgets);
-      expect(find.text('Back to Home'), findsOneWidget);
-    });
+        expect(find.text('Mission preview'), findsWidgets);
+        expect(find.text('Back to Home'), findsOneWidget);
+      },
+    );
 
     testWidgets('Wrong-owner mission resolves to generic not-found', (
       tester,

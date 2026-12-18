@@ -25,6 +25,7 @@ class MissionSummary(BaseModel):
     estimated_minutes: Annotated[int, Field(ge=1, le=7)]
     planned_item_count: Annotated[int, Field(ge=1, le=7)]
     completed_item_count: Annotated[int, Field(ge=0, le=7)]
+    protected_count: Annotated[int, Field(ge=0, le=7)] | None = None
     current_item_id: UUID | None
     due_reason: str
     expires_at: UtcDatetime
@@ -54,12 +55,19 @@ class AttemptResult(BaseModel):
     grading_status: Literal["graded", "skipped"]
     outcome: AttemptOutcome
     feedback: str
+    expected_answer: str | None = None
+    protected_count: Annotated[int, Field(ge=0, le=7)] | None = None
     explanation: str | None
     explanation_available: bool
     repair_action: Literal["none", "repair_inserted", "review_concept", "confirm_or_appeal"]
     influence_limited: bool
     next_item_id: UUID | None
     can_complete: bool
+
+
+class MissionMediaLinks(BaseModel):
+    urls: dict[str, str] = Field(repr=False)
+    expires_in_seconds: int
 
 
 class MissionItemResponse(BaseModel):
@@ -71,6 +79,7 @@ class MissionItemResponse(BaseModel):
     selection_reason_codes: list[str]
     due_reason: str
     question: PublicQuestion
+    media_links: MissionMediaLinks | None = None
     result: AttemptResult | None
 
 

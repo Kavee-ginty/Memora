@@ -12,6 +12,7 @@ import '../../../design_system/tokens/spacing.dart';
 import '../../../design_system/tokens/typography.dart';
 import '../../auth/application/session_controller.dart';
 import '../../auth/domain/bootstrap_state.dart';
+import '../../mission/presentation/mission_screen.dart';
 import '../../../routing/app_routes.dart';
 
 /// Bootstrap-backed authoritative Home screen matching UI/UX spec Section 9.7.
@@ -143,24 +144,18 @@ class HomeScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              const Row(
-                children: [
-                  Icon(Icons.auto_awesome, color: Color(0xFF0072B2), size: 20),
-                  SizedBox(width: 8),
-                  Text(
-                    'Daily Mission in Progress',
-                    style: TextStyle(
-                      fontFamily: 'Exo',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                      color: Color(0xFF0072B2),
-                    ),
-                  ),
-                ],
-              ),
+              Text(switch (activeMission.status) {
+                'completed' => 'Mission complete',
+                'planned' => 'Daily Mission ready',
+                'paused' => 'Daily Mission paused',
+                _ => 'Daily Mission in Progress',
+              }, style: MemoraTypography.cardTitle),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
@@ -186,20 +181,23 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: MemoraSpacing.space8),
           Text(
-            'Keep your retention strong with today\'s review session.',
+            activeMission.status == 'completed'
+                ? 'See how your review went.'
+                : 'Keep your retention strong with today\'s review session.',
             style: MemoraTypography.body.copyWith(
               color: MemoraColors.textSecondary,
             ),
           ),
           const SizedBox(height: MemoraSpacing.space24),
           MemoraButton(
-            label: 'Continue Daily Mission',
-            onPressed: () {
-              context.push(
-                AppRoutes.featureUnavailable,
-                extra: 'Mission execution will be available in task T14.',
-              );
-            },
+            label: activeMission.status == 'completed'
+                ? 'View mission results'
+                : 'Continue Daily Mission',
+            onPressed: () => context.go(
+              activeMission.status == 'completed'
+                  ? '/missions/${activeMission.id}/results'
+                  : AppRoutes.missionPreviewPath(activeMission.id),
+            ),
           ),
         ],
       ),
@@ -248,7 +246,7 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildReadyHero(BuildContext context, dynamic bootstrap) {
+  Widget _buildReadyHero(BuildContext context, BootstrapData bootstrap) {
     return MemoraCard(
       variant: MemoraCardVariant.primary,
       child: Column(
@@ -278,6 +276,10 @@ class HomeScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: MemoraSpacing.space24),
+          if (bootstrap.capabilities.canStartMission) ...[
+            const TodayMissionButton(),
+            const SizedBox(height: MemoraSpacing.space8),
+          ],
           MemoraButton(
             label: 'Add Learning Material',
             icon: const Icon(Icons.add),

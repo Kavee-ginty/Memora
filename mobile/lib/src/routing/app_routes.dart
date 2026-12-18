@@ -50,6 +50,10 @@ abstract class AppRoutes {
   static const String materialStatus = '/learning/updates/:updateId';
   static const String verifyConcepts = '/learning/updates/:updateId/verify';
   static const String pathPreview = '/learning/updates/:updateId/preview';
+  static const missionItem = '/missions/:missionId/item/:itemId';
+  static const missionFeedback = '$missionItem/feedback';
+  static const missionExplanation = '$missionItem/explanation';
+  static const missionResults = '/missions/:missionId/results';
   static const String missionPreview = '/missions/:missionId/preview';
 
   static const String featureUnavailable = '/unavailable';

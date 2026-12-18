@@ -80,6 +80,7 @@ Serializers _$serializers = (Serializers().toBuilder()
       ..add(MissionManifestItemMissionTypeEnum.serializer)
       ..add(MissionManifestItemQuestionTypeEnum.serializer)
       ..add(MissionManifestItemStatusEnum.serializer)
+      ..add(MissionMediaLinks.serializer)
       ..add(MissionReefResult.serializer)
       ..add(MissionReefResultConditionEnum.serializer)
       ..add(MissionRewardGrant.serializer)
@@ -287,6 +288,10 @@ Serializers _$serializers = (Serializers().toBuilder()
       ..addBuilderFactory(
           const FullType(BuiltList, const [const FullType(XpSeriesPoint)]),
           () => ListBuilder<XpSeriesPoint>())
+      ..addBuilderFactory(
+          const FullType(
+              BuiltMap, const [const FullType(String), const FullType(String)]),
+          () => MapBuilder<String, String>())
       ..addBuilderFactory(
           const FullType(
               BuiltMap, const [const FullType(String), const FullType(String)]),

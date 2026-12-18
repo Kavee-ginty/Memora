@@ -54,6 +54,7 @@ doc/MissionCompletionResult.md
 doc/MissionItemResponse.md
 doc/MissionManifest.md
 doc/MissionManifestItem.md
+doc/MissionMediaLinks.md
 doc/MissionReefResult.md
 doc/MissionRewardGrant.md
 doc/MissionStreakResult.md
@@ -190,6 +191,7 @@ lib/src/model/mission_completion_result.dart
 lib/src/model/mission_item_response.dart
 lib/src/model/mission_manifest.dart
 lib/src/model/mission_manifest_item.dart
+lib/src/model/mission_media_links.dart
 lib/src/model/mission_reef_result.dart
 lib/src/model/mission_reward_grant.dart
 lib/src/model/mission_streak_result.dart
@@ -303,6 +305,7 @@ test/mission_completion_result_test.dart
 test/mission_item_response_test.dart
 test/mission_manifest_item_test.dart
 test/mission_manifest_test.dart
+test/mission_media_links_test.dart
 test/mission_reef_result_test.dart
 test/mission_reward_grant_test.dart
 test/mission_streak_result_test.dart

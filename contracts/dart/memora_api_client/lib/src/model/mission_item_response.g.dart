@@ -190,6 +190,8 @@ class _$MissionItemResponse extends MissionItemResponse {
   @override
   final String id;
   @override
+  final Optional<MissionMediaLinks?> mediaLinks;
+  @override
   final String missionId;
   @override
   final MissionItemResponseMissionTypeEnum missionType;
@@ -211,6 +213,7 @@ class _$MissionItemResponse extends MissionItemResponse {
   _$MissionItemResponse._(
       {required this.dueReason,
       required this.id,
+      required this.mediaLinks,
       required this.missionId,
       required this.missionType,
       required this.position,
@@ -234,6 +237,7 @@ class _$MissionItemResponse extends MissionItemResponse {
     return other is MissionItemResponse &&
         dueReason == other.dueReason &&
         id == other.id &&
+        mediaLinks == other.mediaLinks &&
         missionId == other.missionId &&
         missionType == other.missionType &&
         position == other.position &&
@@ -248,6 +252,7 @@ class _$MissionItemResponse extends MissionItemResponse {
     var _$hash = 0;
     _$hash = $jc(_$hash, dueReason.hashCode);
     _$hash = $jc(_$hash, id.hashCode);
+    _$hash = $jc(_$hash, mediaLinks.hashCode);
     _$hash = $jc(_$hash, missionId.hashCode);
     _$hash = $jc(_$hash, missionType.hashCode);
     _$hash = $jc(_$hash, position.hashCode);
@@ -264,6 +269,7 @@ class _$MissionItemResponse extends MissionItemResponse {
     return (newBuiltValueToStringHelper(r'MissionItemResponse')
           ..add('dueReason', dueReason)
           ..add('id', id)
+          ..add('mediaLinks', mediaLinks)
           ..add('missionId', missionId)
           ..add('missionType', missionType)
           ..add('position', position)
@@ -286,6 +292,11 @@ class MissionItemResponseBuilder
   String? _id;
   String? get id => _$this._id;
   set id(String? id) => _$this._id = id;
+
+  Optional<MissionMediaLinks?>? _mediaLinks;
+  Optional<MissionMediaLinks?>? get mediaLinks => _$this._mediaLinks;
+  set mediaLinks(Optional<MissionMediaLinks?>? mediaLinks) =>
+      _$this._mediaLinks = mediaLinks;
 
   String? _missionId;
   String? get missionId => _$this._missionId;
@@ -328,6 +339,7 @@ class MissionItemResponseBuilder
     if ($v != null) {
       _dueReason = $v.dueReason;
       _id = $v.id;
+      _mediaLinks = $v.mediaLinks;
       _missionId = $v.missionId;
       _missionType = $v.missionType;
       _position = $v.position;
@@ -362,6 +374,8 @@ class MissionItemResponseBuilder
                 dueReason, r'MissionItemResponse', 'dueReason'),
             id: BuiltValueNullFieldError.checkNotNull(
                 id, r'MissionItemResponse', 'id'),
+            mediaLinks: BuiltValueNullFieldError.checkNotNull(
+                mediaLinks, r'MissionItemResponse', 'mediaLinks'),
             missionId: BuiltValueNullFieldError.checkNotNull(
                 missionId, r'MissionItemResponse', 'missionId'),
             missionType: BuiltValueNullFieldError.checkNotNull(

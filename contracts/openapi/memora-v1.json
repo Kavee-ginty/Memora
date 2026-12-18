@@ -212,6 +212,17 @@
             "title": "Can Complete",
             "type": "boolean"
           },
+          "expected_answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Answer"
+          },
           "explanation": {
             "anyOf": [
               {
@@ -265,6 +276,19 @@
             ],
             "title": "Outcome",
             "type": "string"
+          },
+          "protected_count": {
+            "anyOf": [
+              {
+                "maximum": 7.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protected Count"
           },
           "repair_action": {
             "enum": [
@@ -1959,6 +1983,16 @@
             "title": "Id",
             "type": "string"
           },
+          "media_links": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MissionMediaLinks"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mission_id": {
             "format": "uuid",
             "title": "Mission Id",
@@ -2100,6 +2134,27 @@
           "status"
         ],
         "title": "MissionManifestItem",
+        "type": "object"
+      },
+      "MissionMediaLinks": {
+        "properties": {
+          "expires_in_seconds": {
+            "title": "Expires In Seconds",
+            "type": "integer"
+          },
+          "urls": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Urls",
+            "type": "object"
+          }
+        },
+        "required": [
+          "urls",
+          "expires_in_seconds"
+        ],
+        "title": "MissionMediaLinks",
         "type": "object"
       },
       "MissionReefResult": {
@@ -2261,6 +2316,19 @@
             "minimum": 1.0,
             "title": "Planned Item Count",
             "type": "integer"
+          },
+          "protected_count": {
+            "anyOf": [
+              {
+                "maximum": 7.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protected Count"
           },
           "status": {
             "enum": [

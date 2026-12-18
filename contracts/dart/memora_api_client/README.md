@@ -172,6 +172,7 @@ Class | Method | HTTP request | Description
  - [MissionItemResponse](doc/MissionItemResponse.md)
  - [MissionManifest](doc/MissionManifest.md)
  - [MissionManifestItem](doc/MissionManifestItem.md)
+ - [MissionMediaLinks](doc/MissionMediaLinks.md)
  - [MissionReefResult](doc/MissionReefResult.md)
  - [MissionRewardGrant](doc/MissionRewardGrant.md)
  - [MissionStreakResult](doc/MissionStreakResult.md)

@@ -44,7 +44,7 @@ from memora.modules.missions.ranking import (
     rank_candidates,
 )
 from memora.modules.questions.grading import GradeOutcome, grade_answer
-from memora.modules.questions.models import AnswerPayload, QuestionSnapshot
+from memora.modules.questions.models import AnswerPayload, NumericRubricPayload, QuestionSnapshot
 from memora.modules.questions.repository import QuestionReportRepository
 from memora.modules.questions.validation import QuestionValidationError
 
@@ -322,6 +322,7 @@ class MissionRepository:
             return {
                 "attempt_id": None,
                 "grading_status": "skipped",
+                "protected_count": self._counts(connection, mission_id)["protected_count"],
                 "outcome": "skipped",
                 "feedback": "Question skipped. No correctness was recorded.",
                 "explanation": None,
@@ -406,32 +407,7 @@ class MissionRepository:
                 refreshed = self._mission(connection, user_id, mission_id)
                 return dict(refreshed["completion_summary"])
 
-            counts = (
-                connection.execute(
-                    text(
-                        """
-                        SELECT
-                          count(*) FILTER (
-                            WHERE mi.status = 'answered' AND mi.mission_type <> 'repair'
-                              AND gr.classification = 'correct'
-                          ) AS protected_count,
-                          count(*) FILTER (
-                            WHERE mi.status = 'answered' AND mi.mission_type = 'repair'
-                              AND gr.classification IN ('correct', 'partial')
-                          ) AS repaired_count,
-                          count(*) FILTER (WHERE mi.status = 'skipped') AS skipped_count
-                        FROM mission_items mi
-                        LEFT JOIN attempts a ON a.mission_item_id = mi.id
-                        LEFT JOIN grading_results gr
-                          ON gr.attempt_id = a.id AND gr.is_authoritative
-                        WHERE mi.mission_id = :mission_id
-                        """
-                    ),
-                    {"mission_id": mission_id},
-                )
-                .mappings()
-                .one()
-            )
+            counts = self._counts(connection, mission_id)
             result = {
                 "mission_id": str(mission_id),
                 "status": "completed",
@@ -1008,6 +984,36 @@ class MissionRepository:
     # Read models ------------------------------------------------------
 
     @staticmethod
+    def _counts(connection: Connection, mission_id: UUID) -> dict[str, int]:
+        # The same authoritative grades drive live progress and final totals.
+        return dict(
+            connection.execute(
+                text(
+                    """
+                    SELECT
+                      count(*) FILTER (
+                        WHERE mi.status = 'answered' AND mi.mission_type <> 'repair'
+                          AND gr.classification = 'correct'
+                      ) AS protected_count,
+                      count(*) FILTER (
+                        WHERE mi.status = 'answered' AND mi.mission_type = 'repair'
+                          AND gr.classification IN ('correct', 'partial')
+                      ) AS repaired_count,
+                      count(*) FILTER (WHERE mi.status = 'skipped') AS skipped_count
+                    FROM mission_items mi
+                    LEFT JOIN attempts a ON a.mission_item_id = mi.id
+                    LEFT JOIN grading_results gr
+                      ON gr.attempt_id = a.id AND gr.is_authoritative
+                    WHERE mi.mission_id = :mission_id
+                    """
+                ),
+                {"mission_id": mission_id},
+            )
+            .mappings()
+            .one()
+        )
+
+    @staticmethod
     def _mission(connection: Connection, user_id: UUID, mission_id: UUID) -> dict[str, Any]:
         row = (
             connection.execute(
@@ -1038,6 +1044,9 @@ class MissionRepository:
         if row is None:
             raise ApiError(404, "resource_not_found", "Mission was not found.")
         result = dict(row)
+        result["protected_count"] = MissionRepository._counts(connection, mission_id)[
+            "protected_count"
+        ]
         reason_codes = list(result.pop("first_reason_codes") or [])
         result["due_reason"] = MissionRepository._due_reason(reason_codes)
         return result
@@ -1136,6 +1145,14 @@ class MissionRepository:
             "result": result,
         }
 
+    @staticmethod
+    def _display_answer(snapshot: QuestionSnapshot) -> str | None:
+        # Display only reviewed content after a persisted grade, never a rubric.
+        rubric = snapshot.rubric.payload
+        if isinstance(rubric, NumericRubricPayload):
+            return f"{rubric.expected_value} {rubric.expected_unit or ''}".strip()
+        return ", ".join(o.display_text for o in snapshot.options if o.is_correct) or None
+
     def _attempt_result(
         self, connection: Connection, mission_id: UUID, item_id: UUID, attempt_id: UUID
     ) -> dict[str, Any]:
@@ -1144,15 +1161,16 @@ class MissionRepository:
                 text(
                     """
                     SELECT gr.classification, gr.confidence, gr.evidence_payload,
-                           qv.explanation
+                           mi.question_version_id, qv.explanation
                     FROM grading_results gr
                     JOIN attempts a ON a.id = gr.attempt_id
                     JOIN mission_items mi ON mi.id = a.mission_item_id
                     JOIN question_versions qv ON qv.id = mi.question_version_id
                     WHERE gr.attempt_id=:attempt_id AND gr.is_authoritative
+                      AND mi.id=:item_id AND mi.mission_id=:mission_id
                     """
                 ),
-                {"attempt_id": attempt_id},
+                {"attempt_id": attempt_id, "item_id": item_id, "mission_id": mission_id},
             )
             .mappings()
             .one()
@@ -1200,12 +1218,20 @@ class MissionRepository:
             repair_action = "review_concept"
         else:
             repair_action = "none"
+        expected = None
+        if outcome != "uncertain":
+            snapshot = QuestionReportRepository.load_snapshot_from_connection(
+                connection, row["question_version_id"]
+            )
+            expected = self._display_answer(snapshot)
         explanation = str(row["explanation"]).strip()
         return {
             "attempt_id": attempt_id,
             "grading_status": "graded",
             "outcome": outcome,
             "feedback": feedback,
+            "expected_answer": expected,
+            "protected_count": self._counts(connection, mission_id)["protected_count"],
             "explanation": explanation or None,
             "explanation_available": bool(explanation),
             "repair_action": repair_action,

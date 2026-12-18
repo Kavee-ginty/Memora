@@ -253,6 +253,7 @@ class BootstrapData {
     ConsentStatusDomain? consentStatus,
     List<SubjectSummaryDomain>? subjects,
     ActiveMissionSummaryDomain? activeMission,
+    bool clearActiveMission = false,
     List<PendingResourceSummaryDomain>? pendingUpdates,
     List<PendingResourceSummaryDomain>? pendingPrivacyRequests,
     CapabilityFlagsDomain? capabilities,
@@ -264,7 +265,9 @@ class BootstrapData {
       profileSummary: profileSummary ?? this.profileSummary,
       consentStatus: consentStatus ?? this.consentStatus,
       subjects: subjects ?? this.subjects,
-      activeMission: activeMission ?? this.activeMission,
+      activeMission: clearActiveMission
+          ? null
+          : activeMission ?? this.activeMission,
       pendingUpdates: pendingUpdates ?? this.pendingUpdates,
       pendingPrivacyRequests:
           pendingPrivacyRequests ?? this.pendingPrivacyRequests,

@@ -217,6 +217,21 @@ class AppLocalStorage {
     return pending;
   }
 
+  // Serialize pending answer writes with account cleanup.
+  String _missionKey(String userId) =>
+      'memora_mission_v1_${Uri.encodeComponent(userId)}';
+  Future<String?> readPendingMission(String userId) async {
+    await _profileWrites;
+    return _keyStore.read(_missionKey(userId));
+  }
+
+  Future<void> savePendingMission(String userId, String? value) =>
+      _queueProfileWrite(
+        () => value == null
+            ? _keyStore.delete(_missionKey(userId))
+            : _keyStore.write(_missionKey(userId), value),
+      );
+
   Future<bool> isOnboardingCompleted() async {
     try {
       final value = await _keyStore.read(_onboardingKey);
@@ -251,6 +266,11 @@ class AppLocalStorage {
   /// onboarding completion state.
   Future<void> clearAccountScopedData({String? userId}) async {
     if (userId == null) return;
+    try {
+      await savePendingMission(userId, null);
+    } catch (_) {
+      // Continue clearing the other account records.
+    }
     try {
       await clearProfileCache(userId);
     } catch (_) {
