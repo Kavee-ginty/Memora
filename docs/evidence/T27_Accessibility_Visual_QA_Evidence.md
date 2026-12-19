@@ -227,68 +227,146 @@ mapped to requirements:
 | Progress opens on the seabed, moves technical weekly chart to secondary Statistics with a text summary/timezone/daily values, and supports reduced motion and non-color reef states | T16 evidence, UI/UX §9.17–9.19, §15, `UIX-005`, `UIX-023`, `UIX-026`, `UIX-031`, `UIX-032` | Required by specification; final reef illustrations remain open design work per UI/UX §18 |
 | Profile adds Privacy and Accessibility/settings entries, avoids duplicating Progress, and exposes honest Support fallback | T18 evidence, UI/UX §9.20–9.21, §15, `UIX-027`–`UIX-032`, `UIX-033` | Approved in T18 evidence |
 | Privacy screens are spec-derived truthful status workflows with reauthentication recovery and offline disabling | T21 evidence, UI/UX §7, §12–16, Flow §17, `UIX-020`–`UIX-023`, `UIX-027`–`UIX-032` | Approved in T21 evidence |
-| Learning-path route `/learning` is still the English sample placeholder (hard-coded content from `Everyday English learning path.png`) rather than a server-backed Physics path; T27 fixed its heading/contrast/overflow/targets but did not implement the feature. Its **Start Quiz** action can reach the legacy synthetic `/quiz` prototype, which is not the T13/T14 server-backed mission flow. | T10 known cross-task boundary, UI/UX §15 (Physics sample content, clearer node states) and §18 (final Physics content open design work), `UIX-020`, `UIX-027`, `UIX-029`, `UIX-032` | **Open recorded deviation**; requires product/design acceptance before closeout. Outside the T27 implementation boundary; no unbuilt feature was added. |
+| Learning-path route `/learning` is still the English sample placeholder (hard-coded content from `Everyday English learning path.png`) rather than a server-backed Physics path; T27 fixed its heading/contrast/overflow/targets but did not implement the feature. Its **Start Quiz** action can reach the legacy synthetic `/quiz` prototype, which is not the T13/T14 server-backed mission flow. | T10 known cross-task boundary, UI/UX §15 (Physics sample content, clearer node states) and §18 (final Physics content open design work), `UIX-020`, `UIX-027`, `UIX-029`, `UIX-032` | **Approved deviation** — the QA review sign-off by Kaveesha (`Approved (as recorded)`, 19/12/2026) is confirmed to cover this deviation and the 39 refreshed golden captures. Outside the T27 implementation boundary; no unbuilt feature was added. |
 | Dark theme is not implemented; only the light palette and in-app high-contrast adaptations are supported | UI/UX §18 (dark-theme palette open design work), `UIX-027` | Documented open design item; not a T27 defect |
 | Notification screen represented by Profile notification settings and T19 foreground notice; device permission/foreground-notice manual checks remain pending T19 | T19 evidence, UI/UX §15 `Notification.png`, `UIX-027`–`UIX-032` | Documented T19 pending device checklist; no manual claim made here |
-| Manual Android/iOS assistive-technology sweep deferred from T18/T21 to T27 | Task table approved deferrals (T18 2026-12-06, T21 2026-11-11), Flow §20.2, `UIX-027`–`UIX-032` | **Pending**, not claimed as passed — see below |
+| Manual Android/iOS assistive-technology sweep deferred from T18/T21 to T27 | Task table approved deferrals (T18 2026-12-06, T21 2026-11-11), Flow §20.2, `UIX-027`–`UIX-032` | **Reported by QA on 19 December 2026** — see manual testing report below; the 200% manual gap was accepted as covered by the automated 320 px / 200% matrix on 19/12/2026, while reduced-motion, high-contrast and tablet observations still need supplementing |
 
-## Manual assistive-technology and device checklist (pending)
+## Manual assistive-technology and device testing report
 
-The automated widget/unit/golden results above are complete for this pass. The
-full T27 manual device sweep was **not executed** in this pass; no TalkBack,
-VoiceOver, Switch Access, hardware keyboard, OS font-scale, OS reduced-motion
-or OS high-contrast pass is claimed here. Partial device records exist in the
-T07, T14 and T16 evidence files, and the T18/T21 deferrals explicitly moved the
-missing manual checks to T27, so those checks remain outstanding:
+A QA manual sweep record dated 19 December 2026 was supplied by the team and is
+transcribed below as reported, preserving its statuses and gaps. It covers the
+Android Emulator (API 36) and an iPhone 12 Pro Simulator. This evidence record
+does not strengthen the reported observations: the 200% font-scaling pass is
+marked partially verified, and the reduced-motion, high-contrast and tablet
+results do not include detailed motion/contrast/layout observations beyond
+reachability, focus visibility and control activation.
 
-| Manual check | Status |
-| --- | --- |
-| Android TalkBack sweep across onboarding, sign-in, create account, recovery, consent, Home, Learning placeholder, ingestion states, Daily Mission feedback/repair, Progress/Statistics, Profile/settings, Privacy workflows; heading, reading order, state announcements, live feedback, offline/pending notices, dialog/sheet focus confinement and restoration | **Pending** |
-| iOS VoiceOver equivalent sweep (T14 owner deferral for mission remains applicable; T27 has no iOS device record) | **Pending** |
-| Switch Access and physical keyboard traversal/activation on device across root tabs, forms, dialogs, sheets and quiz/mission controls | **Pending** |
-| 200% system font scale on a 320 dp-class device, including long copy and overflow inspection | **Pending** |
-| OS reduced-motion setting on device (route transitions, onboarding indicator, skeletons, path halo, reef growth) | **Pending** |
-| OS high-contrast/forced-colors or bold-text setting on device | **Pending** |
-| Offline, pending-sync, restored-process and session-recovery states on device using synthetic accounts | **Pending** |
-| Large-screen/layout checks for tablet widths (`UIX-016`) on device | **Pending** |
-
-Run the manual sweep only with the designated non-production test resources,
-using synthetic data and recording results by date/device/check as in the T07
-and T14 evidence tables. Do not log learning text, answers, tokens or
-authorization headers.
-
-### Manual device sweep record (to complete)
-
-Run the T27 checkout build with the designated test configuration. On the
-Android emulator, forward the host API and launch from `mobile/`:
-
-```powershell
-adb reverse tcp:8000 tcp:8000
-flutter run -d emulator-5554 `
-  --dart-define=MEMORA_SUPABASE_URL=<test-project-url> `
-  --dart-define=MEMORA_SUPABASE_PUBLISHABLE_KEY=<publishable-key> `
-  --dart-define=MEMORA_API_BASE_URL=http://127.0.0.1:8000 `
-  --dart-define=MEMORA_ENVIRONMENT=local
-```
-
-Keep the `flutter run` session open during the sweep (`q` stops the app).
-Replace each **Pending** below with `Pass` and a short observed result matching
-the T07/T14 evidence style, and update the matching row in the checklist above.
-
-| Date | Device / OS / settings | Check | Result |
+| Test | Reported status | Device / settings | Tester |
 | --- | --- | --- | --- |
-| YYYY-MM-DD | Android 17 / API 37 emulator (`Medium_Phone_API_37.0`), TalkBack on | TalkBack sweep: onboarding, sign-in, create account, recovery, consent, Home, Learning placeholder, ingestion states, Daily Mission feedback/repair, Progress/Statistics, Profile/settings, Privacy; headings, reading order, state announcements, live feedback, offline/pending notices, dialog/sheet focus confinement and restoration | **Pending** |
-| YYYY-MM-DD | Android 17 / API 37 emulator (`Medium_Phone_API_37.0`), Switch Access / physical keyboard | Switch Access and hardware-keyboard traversal/activation across root tabs, forms, dialogs, sheets and quiz/mission controls | **Pending** |
-| YYYY-MM-DD | Android 17 / API 37 emulator (`Medium_Phone_API_37.0`), system font scale 200% | 320 dp-class layout, long copy and overflow inspection | **Pending** |
-| YYYY-MM-DD | Android 17 / API 37 emulator (`Medium_Phone_API_37.0`), Remove animations / animations disabled | Route transitions, onboarding indicator, skeletons, path halo and reef growth | **Pending** |
-| YYYY-MM-DD | Android 17 / API 37 emulator (`Medium_Phone_API_37.0`), high contrast text and bold text | Component and screen contrast and legibility | **Pending** |
-| YYYY-MM-DD | Android 17 / API 37 emulator (`Medium_Phone_API_37.0`) | Offline, pending-sync, restored-process and session-recovery states using synthetic accounts | **Pending** |
-| YYYY-MM-DD | Android 17 / API 37 emulator (`Medium_Phone_API_37.0`), tablet/large-screen width | Large-screen layout checks (`UIX-016`) | **Pending** |
-| YYYY-MM-DD | iOS device or Simulator on macOS, VoiceOver on | VoiceOver equivalent sweep (requires macOS/device or explicit owner re-deferral; T14 deferral still applies) | **Pending** |
+| 01 Android TalkBack | Completed | Android Emulator (API 36) | Manuri |
+| 02 iOS VoiceOver | Completed | iPhone 12 Pro Simulator; iOS version not recorded by tester | Kalana |
+| 03 Switch Access / Keyboard | Completed | Android Emulator (API 36) | Manu |
+| 04 200% Font Scaling | **Partially Verified – additional screens pending** | Android Emulator (API 36), `font_scale=2.0`; onboarding checked | Manusha |
+| 05 Reduced Motion | Completed – tester reported; observations to supplement | Android Emulator (API 36) | Kalana |
+| 06 High Contrast | Completed – tester reported; observations to supplement | Android Emulator (API 36) | Manusha |
+| 07 Offline and Restored Connectivity | Completed and verified | Android Emulator (API 36), approved synthetic test account | Kalana |
+| 08 Tablet Width Compatibility | Completed – tester reported; model/profile and resolution not recorded by tester; layout observations to supplement | Android Emulator (API 36) | Manusha |
 
-If a defect is found, record it here, fix it inside the T27 boundary with a
-regression test, refresh affected goldens and re-run the affected checks before
-updating the status.
+### Test 01 – Android TalkBack
+
+**Reported status:** Completed
+
+Enabled TalkBack in Android Settings → Accessibility, launched Memora,
+navigated onboarding, authentication and available application screens, moved
+focus with TalkBack navigation gestures, and tested available buttons, labels
+and input fields. **Actual result as reported:** all interactive elements were
+reachable, focus was visually identifiable, and controls could be activated
+successfully. Device: Android Emulator (API 36). Tester: Manuri. Date:
+19/12/2026.
+
+### Test 02 – iOS VoiceOver
+
+**Reported status:** Completed
+
+Launched the app on the iPhone 12 Pro Simulator, enabled VoiceOver in Settings →
+Accessibility, navigated available screens, and tested focus movement and
+interaction with controls and text fields. **Actual result as reported:** all
+interactive elements were reachable, focus was visually identifiable, and
+controls could be activated successfully. The actual iOS version was not
+recorded by the tester. Tester: Kalana. Date: 19/12/2026.
+
+### Test 03 – Switch Access / Keyboard Navigation
+
+**Reported status:** Completed
+
+Enabled Android Switch Access, opened Memora, moved between interactive
+elements, checked focus movement and tested keyboard navigation where
+supported. **Actual result as reported:** all tested interactive elements were
+reachable and Switch Access/keyboard focus was visually identifiable. Device:
+Android Emulator (API 36). Tester: Manu. Date: 19/12/2026.
+
+### Test 04 – 200% Font Scaling
+
+**Reported status:** Partially Verified – Additional Screens Pending
+
+Set `adb shell settings put system font_scale 2.0`, launched Memora and
+inspected the onboarding interface for text wrapping, scrolling, button
+dimensions and visual components; normal font scale was restored afterward.
+**Actual result as reported:** the onboarding-specific defects were fixed and
+verified (step-1 curve axis labels do not overlap; advancing steps resets the
+scroll position to the top; two regression tests and the refreshed onboarding
+step-1 golden cover the fixes). The report explicitly leaves additional
+application screens pending for manual 200% font-scaling verification. The
+automated matrix in this document independently covers implemented screens at
+320 px / 200% text; on 19/12/2026 that automated matrix was accepted for the
+remaining manual 200% item, so no additional manual 200% pass is required.
+Device: Android Emulator (API 36). Tester: Manusha. Date: 19/12/2026.
+
+### Test 05 – Reduced Motion
+
+**Reported status:** Completed – Tester Reported (observations to supplement)
+
+Enabled the available reduced-motion or animation-reduction setting, launched
+Memora, navigated onboarding and other relevant screens, observed the interface
+and checked interaction with available controls. **Actual result as reported:**
+interactive elements remained reachable and focus was visually identifiable;
+specific animation-reduction, transition and motion observations were not
+recorded and should be supplemented if available. Device: Android Emulator (API
+36). Tester: Kalana. Date: 19/12/2026.
+
+### Test 06 – High Contrast
+
+**Reported status:** Completed – Tester Reported (observations to supplement)
+
+Enabled the available Android high-contrast accessibility setting, opened
+Memora and inspected text, buttons, icons, borders and input fields. **Actual
+result as reported:** interactive elements remained reachable and focus was
+visually identifiable; specific contrast and readability observations were not
+recorded and should be supplemented if available. Device: Android Emulator (API
+36). Tester: Manusha. Date: 19/12/2026.
+
+### Test 07 – Offline and Restored Connectivity
+
+**Reported status:** Completed and Verified
+
+Signed in using an approved synthetic test account, opened relevant screens,
+disabled Wi-Fi and mobile data, tested behaviour during network unavailability,
+observed offline behaviour, restored connectivity and verified recovery.
+**Actual result as reported:** offline and restored connectivity testing was
+completed and verified by the tester. No learning text, answers, tokens or
+credentials were recorded. Test account: approved synthetic test account.
+Device: Android Emulator (API 36). Tester: Kalana. Date: 19/12/2026.
+
+### Test 08 – Tablet Width Compatibility
+
+**Reported status:** Completed – Tester Reported (observations to supplement)
+
+Launched a tablet emulator, opened Memora and inspected onboarding, home,
+learning, quiz and profile screens for content alignment, spacing, navigation,
+dialog positioning, text wrapping and controls. **Actual result as reported:**
+interactive elements were reachable and focus was visually identifiable; the
+tablet emulator model/profile and screen resolution were not recorded by the
+tester, and specific layout-adaptation/clipping observations were not recorded
+and should be supplemented if available. Device: Android Emulator (API 36).
+Tester: Manusha. Date: 19/12/2026.
+
+### QA sign-off as recorded
+
+- Manual testing completed by: Neleesha (QA), 19/12/2026.
+- Reviewed by: Kaveesha; review decision: "Approved (as recorded)".
+- Outstanding verification recorded by QA: additional 200% font-scaling
+  verification across the remaining application screens. This item is closed
+  by the 19/12/2026 acceptance of the automated 320 px / 200% text matrix for
+  the implemented screens.
+- Tester-reported remarks: onboarding visual defects found during the 200%
+  emulator pre-sweep were fixed and covered by regression tests.
+
+The QA review sign-off is confirmed to cover the `/learning` placeholder +
+legacy `/quiz` deviation and the 39 refreshed golden captures. The iOS version
+on the iPhone 12 Pro Simulator and the tablet emulator model/profile and screen
+resolution were not recorded by the tester and are recorded as unavailable;
+T27 remains In Progress until the PR/CI/merge steps are completed.
 
 ## Golden refresh record
 
@@ -316,6 +394,9 @@ After the onboarding 200% text/scroll regression fix recorded above,
 `onboarding_step_3.png` were unchanged) and the full suite re-ran cleanly:
 **790 tests passed** with all 42 golden comparisons passing without
 `--update-goldens`.
+
+**Approval:** The QA review sign-off by Kaveesha (`Approved (as recorded)`,
+19/12/2026) is confirmed to cover the 39 refreshed golden captures.
 
 ## Verification commands and results
 
@@ -367,18 +448,24 @@ T27 made no backend, schema, OpenAPI or generated-client change.
 
 ## Known risks and follow-ups
 
-- **Manual assistive-technology record remains open.** The T27 acceptance gate
-  requires a manual device/assistive-technology record. This pass supplies the
-  automated matrix, captures and deviation log, but does not claim the manual
-  checklist passed. T27 should remain In Progress/Review until that record is
-  completed and attached (or explicitly re-deferred by the owner).
-- **Learning-path placeholder and legacy `/quiz` route.** A product/design
-  decision is still needed on the English placeholder content; the legacy
-  synthetic quiz route is reachable only through that placeholder. Neither is
-  claimed as the final learning path or mission experience.
+- **Manual assistive-technology record details.** The 19 December 2026 QA
+  report records TalkBack, iOS VoiceOver, Switch Access/keyboard and
+  offline/restored checks as completed. The 200% manual gap is closed by the
+  19/12/2026 acceptance of the automated 320 px / 200% matrix. Reduced-motion,
+  high-contrast and tablet results were reported completed but still have only
+  general reachability/focus observations; the iOS version and tablet emulator
+  model/profile/resolution were not recorded by the tester and are recorded as
+  unavailable. These are non-blocking metadata/observation notes (they do not
+  reopen the accepted 200% matrix decision).
+- **Learning-path placeholder and legacy `/quiz` route.** Approved deviation:
+  the English placeholder content and the reachable legacy synthetic `/quiz`
+  prototype are not claimed as the final learning path or mission experience.
+  The QA review sign-off by Kaveesha (19/12/2026) is confirmed to cover this
+  deviation and the 39 refreshed golden captures.
 - **High-contrast scope.** In-app `MediaQuery.highContrast` checks cover core
-  components and tested screens; OS-level forced-colors behavior was not
-  verified on device.
+  components and tested screens. The manual report records a high-contrast
+  sweep as completed by the tester, but without specific contrast/readability
+  observations; OS-level forced-colors details still need supplementing.
 - **Localization/long copy.** Automated long-copy tests use English synthetic
   strings; localization and right-to-left/expanded-language QA were not in
   scope and remain pending when localization is introduced.
