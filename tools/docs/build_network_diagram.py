@@ -1,4 +1,4 @@
-"""Render the network plan with Graphviz (dot with Cairo PNG support)."""
+"""Render the network plan with Graphviz (neato with Cairo PNG support)."""
 
 import itertools
 import re
@@ -43,42 +43,107 @@ def network():
     ):
         raise ValueError("Critical paths disagree with CPM timings")
 
+    # Align the fork, its join and the release sequence on adjacent cards.
+    bands = [
+        [3, 7, 10, 14, 16, 18, 19, 21],
+        [2, 6, 5, 11, 15, 22, 17, 20],
+        [1, 4, 8, 12, 13, 23, 9, 25],
+        [24, 34, 32, 35, 36, 37],
+        [41, 39, 33, 40, 38, 42],
+        [31, 30, 29, 28, 26, 27],
+    ]
+    labels["T25"] = "API and auth tests"
+    positions = {}
+    width = 2040
     yield "digraph Memora {"
-    yield 'graph [rankdir=LR, bgcolor="#FAFCFE", pad=0.35, newrank=true, outputorder=edgesfirst, nodesep=0.28, ranksep=0.64,'
-    yield 'fontname="Arial", fontcolor="#13293D", labelloc=t, labeljust=l,'
-    yield 'label=<<B><FONT POINT-SIZE="29">Memora development network</FONT></B><BR ALIGN="LEFT"/>'
-    yield f'<FONT POINT-SIZE="16">PERT / CPM   &#183;   {len(rows)} tasks   &#183;   {duration} focused workdays   &#183;   {len(paths)} critical paths</FONT><BR ALIGN="LEFT"/>'
-    yield '<BR ALIGN="LEFT"/><FONT COLOR="#BD3037"><B>Critical path</B></FONT>     <FONT COLOR="#397AA5">Parallel work</FONT>     <FONT COLOR="#207352">Pilot launch</FONT>     &#183;     Arrows show prerequisites. Durations are in workdays.<BR ALIGN="LEFT"/><BR/>>]'
-    yield 'node [shape=box, style="rounded,filled", fontname="Arial", fontsize=12, width=1.65, height=0.86, margin="0.09,0.07", fontcolor="#13293D"]'
-    yield 'edge [arrowsize=0.65, color="#91A6B9", penwidth=1.0]'
-    for k, row in rows.items():
-        border, fill = (
-            ("#BD3037", "#FFF0EE") if k in critical else ("#397AA5", "#EAF5FF")
+    yield 'graph [bgcolor="#F6F9FC", pad=0.35, outputorder=edgesfirst, splines=line, notranslate=true]'
+    yield 'node [shape=box, style="rounded,filled", fontname="Arial", fontcolor="#13293D", fixedsize=true, margin=0]'
+
+    def caption(key, x, y, w, label):
+        yield f'{key} [shape=plain, style="", fixedsize=false, pos="{x + w / 2},{-y}!", label=<<TABLE BORDER="0" CELLBORDER="0" WIDTH="{w}" CELLPADDING="0"><TR><TD ALIGN="LEFT">{label}</TD></TR></TABLE>>]'
+
+    yield from caption(
+        "title",
+        0,
+        25,
+        1190,
+        '<FONT POINT-SIZE="40"><B>Memora development network</B></FONT>',
+    )
+    yield from caption(
+        "stats",
+        1450,
+        25,
+        588,
+        f'<FONT POINT-SIZE="25"><B>{len(rows)} tasks   &#183;   {duration} workdays   &#183;   {len(paths)} critical paths</B></FONT>',
+    )
+    yield from caption(
+        "guide",
+        0,
+        78,
+        width,
+        '<FONT POINT-SIZE="19"><FONT COLOR="#B52138"><B>Critical path</B></FONT>      <FONT COLOR="#16649A"><B>Parallel work</B></FONT>      <FONT COLOR="#087453"><B>Pilot launch</B></FONT>          IDs below each task list all prerequisites. Arrows show local links and both full critical paths.</FONT>',
+    )
+    for index, heading, y in [
+        (1, "Foundation, learning and mobile", 132),
+        (2, "Physics content and AI pipeline", 704),
+        (3, "Quality assurance and release", 1122),
+    ]:
+        yield from caption(
+            f"section{index}",
+            0,
+            y,
+            width,
+            f'<FONT POINT-SIZE="24" COLOR="#185F79"><B>0{index}   /   {heading}</B></FONT>',
         )
-        if k == "T31":
-            border, fill = "#207352", "#E4F6EC"
-        name = "<BR/>".join(textwrap.wrap(escape(labels[k]), 19))
-        yield (
-            f'{k} [color="{border}", fillcolor="{fill}", penwidth={2.4 if k in critical else 1.2}, '
-            f'label=<<FONT COLOR="{border}" POINT-SIZE="14"><B>{k}</B></FONT>'
-            f" &#183; {row[2]}d<BR/>{name}>]"
+    for i, band in enumerate(bands):
+        pitch = (width + 40) / len(band)
+        for j, number in enumerate(band):
+            k = f"T{number:02}"
+            x = (j + 0.5) * pitch - 20
+            y = [240, 410, 580, 812, 997, 1232][i]
+            positions[k] = (x, i, j)
+            border, fill = (
+                ("#BF2841", "#FFF1F2") if k in critical else ("#3675A3", "#EAF4FE")
+            )
+            if k == "T31":
+                border, fill = "#087453", "#E2F7ED"
+            row = rows[k]
+            name = "<BR/>".join(textwrap.wrap(escape(labels[k]), 17 if i < 3 else 23))
+            deps = re.findall(r"T\d+", row[3])
+            parts = ["  ".join(deps[s : s + 5]) for s in range(0, len(deps), 5)]
+            footer = "<BR/>".join(parts) or "Start"
+            card = (
+                '<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="0">'
+                f'<TR><TD HEIGHT="30"><FONT COLOR="{border}" POINT-SIZE="23"><B>{k}</B></FONT>   <FONT POINT-SIZE="17">{row[2]}d</FONT></TD></TR>'
+                f'<TR><TD HEIGHT="57"><FONT POINT-SIZE="{20 if i < 3 else 22}"><B>{name}</B></FONT></TD></TR>'
+                f'<TR><TD HEIGHT="{40 if i >= 3 else 26}"><FONT POINT-SIZE="17" COLOR="#324F65">{footer}</FONT></TD></TR></TABLE>'
+            )
+            yield f'{k} [pos="{x},{-y}!", width={(pitch - 40) / 72}, height={130 / 72 if i < 3 else 146 / 72}, color="{border}", fillcolor="{fill}", penwidth={3 if k in critical else 1.6}, label=<{card}>]'
+    if len(positions) != sum(map(len, bands)) or positions.keys() != rows.keys():
+        raise ValueError("Every task must have one card")
+    # Route only neighboring links. A critical diagonal owns its gap.
+    diagonals = set()
+    for p, k in sorted(edges, key=lambda edge: edge not in tight):
+        x, i, j = positions[p]
+        u, a, b = positions[k]
+        diagonal = (
+            abs(i - a) == 1 and abs(j - b) == 1 and len(bands[i]) == len(bands[a])
         )
-    yield 'subgraph cluster_ai { label=<<B>AI PIPELINE</B>>; style="rounded,filled"; margin=20; color="#BDCFDD"; fillcolor="#F0F5F9";'
-    yield " ".join(k for k in rows if "T32" <= k <= "T42")
-    yield "}"
-    for p, k in edges:
-        attrs = (
-            '[color="#BD3037", penwidth=2.8, weight=25, arrowsize=0.85]'
-            if (p, k) in tight
-            else ""
-        )
-        yield f"{p} -> {k} {attrs}"
+        gap = (min(i, a), min(j, b))
+        nearby = (i == a and abs(j - b) == 1) or (abs(i - a) == 1 and abs(x - u) < 65)
+        if diagonal and gap not in diagonals:
+            diagonals.add(gap)
+            nearby = True
+        if (p, k) in tight:
+            yield f'{p} -> {k} [color="#BF2841", penwidth=4.6, arrowsize=1.25]'
+        elif nearby:
+            yield f'{p} -> {k} [color="#49799D", penwidth=2.8, arrowsize=1.05]'
     yield "}"
 
 
 def build():
     subprocess.run(
-        ["dot", "-Tpng:cairo", "-Gdpi=180", "-o", str(OUTPUT)],
+        ["neato", "-n2", "-Tpng:cairo", "-Gdpi=210", "-o", str(OUTPUT)],
         input="\n".join(network()).encode(),
         check=True,
     )
