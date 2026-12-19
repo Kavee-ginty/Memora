@@ -58,12 +58,23 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T23 | Observability and security hardening | **In Progress** | Dima | 5 | T02, T09, T13, T17, T20 | `task/T23-security-observability` | Platform |
 | T24 | Verified Physics pilot content | **Done** | Neleesha | 6 | T08, T12 | `task/T24-physics-content` | Academic content |
 | T25 | API contract and authorization tests | **Done** | Ginodh | 5 | T09, T13, T15, T17, T20 | `task/T25-api-auth-tests` | QA and backend |
-| T26 | Cross-feature end-to-end integration | **Ready** | - | 6 | T10, T14, T16, T18, T19, T21, T22, T25 | `task/T26-e2e-integration` | Integration |
+| T26 | Cross-feature end-to-end integration | Blocked | - | 6 | T10, T14, T16, T18, T19, T21, T22, T25, T42 | `task/T26-e2e-integration` | Integration |
 | T27 | Accessibility and visual QA | **Ready** | - | 5 | T10, T14, T16, T18, T19, T21 | `task/T27-accessibility-visual-qa` | QA and mobile |
 | T28 | Load security and failure testing | Blocked | - | 5 | T23, T26 | `task/T28-load-security-tests` | QA and platform |
 | T29 | Staging release and UAT | Blocked | - | 4 | T24, T26, T27, T28 | `task/T29-staging-uat` | Release |
 | T30 | Pilot fixes and release candidate | Blocked | - | 5 | T29 | `task/T30-release-candidate` | Repository-wide |
 | T31 | Production pilot launch | Blocked | - | 2 | T30 | `task/T31-pilot-launch` | Release operations |
+| T32 | OpenRouter gateway and structured outputs | Blocked | - | 4 | T09, T20, T23 | `task/T32-ai-gateway` | Backend AI |
+| T33 | LangGraph worker and checkpoints | Blocked | - | 4 | T09, T20, T32 | `task/T33-langgraph-worker` | Worker |
+| T34 | Secure document parsing and OCR | Blocked | - | 6 | T09, T20, T23 | `task/T34-document-parsing` | Ingestion |
+| T35 | Private embeddings and vector indexing | Blocked | - | 5 | T04, T08, T12, T23, T24 | `task/T35-private-embeddings` | Data and ML |
+| T36 | Hybrid retrieval and curriculum resolution | Blocked | - | 6 | T08, T24, T35 | `task/T36-curriculum-retrieval` | Knowledge retrieval |
+| T37 | Ingestion and verification graph | Blocked | - | 7 | T10, T11, T33, T34, T36 | `task/T37-ingestion-graph` | Ingestion and memory |
+| T38 | Grounded fallback question generation | Blocked | - | 8 | T12, T13, T24, T33, T36 | `task/T38-question-generation` | Assessment |
+| T39 | Semantic short-answer evaluation | Blocked | - | 5 | T12, T13, T33 | `task/T39-semantic-grading` | Grading |
+| T40 | Grounded feedback and explanations | Blocked | - | 4 | T11, T13, T14, T33, T36 | `task/T40-grounded-explanations` | Learning feedback |
+| T41 | LangSmith tracing and AI evaluation | Blocked | - | 5 | T23, T24, T32 | `task/T41-ai-evaluations` | AI quality |
+| T42 | AI pipeline integration and failure testing | Blocked | - | 5 | T22, T25, T37, T38, T39, T40, T41 | `task/T42-ai-integration` | Integration and QA |
 
 ## 4 Detailed task contracts
 
@@ -171,9 +182,27 @@ This expands the acceptance gate in Section 4 for T05. It does not replace the b
 | T30 | Fix accepted UAT blockers, add regression tests, regenerate contracts/builds, repeat affected release gates and produce the immutable release candidate. | Every blocker has a test; schema/API artifacts match code; release notes and known limitations are accurate; candidate is signed and reproducible. | Findings from T29 plus all six specs |
 | T31 | Run production migration/deployment, verify health and synthetic smoke tests, enable the pilot cohort, monitor alerts and document launch outcome. | Production health, auth, ingestion, mission, progress and privacy checks pass; monitoring and incident ownership are active; rollback decision window closes successfully. | TRD 18; PRD release criteria; release runbook |
 
+### AI pipeline (T32-T42)
+
+T32-T42 correspond to AI01-AI11 in proposal order. All are future work. T32, T34 and T35 build on T23 security controls. T41 establishes evaluation gates in parallel with graph development. T42 applies them before T26. Existing domain services retain authority over all state changes.
+
+| ID | Required work and deliverables | Acceptance gate | Main authorities |
+| --- | --- | --- | --- |
+| T32 | Route extraction and future model calls through backend-only LangChain adapters with strict versioned schemas, approved models and provider privacy rules. | Reject missing configuration, disallowed routes and malformed outputs. Enforce token budgets, timeout, bounded retry, circuit breaking and route disablement. Record actual model and prompt versions. | TRD 4, 10.2-10.4, 14; API 18-19 |
+| T33 | Host versioned LangGraph workflows in the durable worker. Bind checkpoints to authorized jobs and store safe references in PostgreSQL. Reuse existing leases, expiry and outbox semantics. | Restart after a crash or human pause without duplicating effects. Reject stale leases and wrong-owner resumes. Expiry and deletion clear private state. Exclude raw material and answers from checkpoints. | TRD 10.1, 11, 15-16; Schema 8, 13; API 7 |
+| T34 | Add sandboxed PDF and image decoding, malware scanning, page and resource limits, OCR, layout, formula and diagram extraction with temporary source locators. | Reject unsafe or oversized documents before model access. Fail safely on scanner outages. Preserve page provenance, flag uncertain regions and reconcile derivative deletion on success, failure and expiry. | PRD 005-010; TRD 11, 14-15; API 11 |
+| T35 | Connect the worker to private authenticated NVIDIA Nemotron 3.5 Embed 1B. Populate authorized concept, claim and question vectors with model keys and content hashes. | Enforce 2048 dimensions. Reindex changed content idempotently and exclude stale versions. Bound private fragments, disable public fallback and prevent service-side request or vector retention. | TRD 8, 10.5, 15; Schema 7, 9, 16 |
+| T36 | Combine approved aliases, graph context and pgvector similarity within authorized curriculum and subject scope. Resolve canonical concept and version IDs server-side with evidence locators. | Map known paraphrases to valid pairs. Reject fabricated, mismatched or unauthorized IDs. Route ambiguous, contradictory and unsupported matches to verification or rejection even at high model confidence. | PRD 009-010; TRD 8, 11; Schema 7-8, 16 |
+| T37 | Orchestrate extraction, normalization, mapping, independent grounding checks, student verification, transactional commit and source deletion through existing services. | A title-only concept must resolve to an approved pair or remain unresolved for review. No false scheduling success. Confirmed mappings reach memory once. Preserve edits, rejection, expiry and deletion proof on retry. | PRD 005-016; TRD 10-11; Flow 9; UI/UX 9.9-9.11; API 11-12 |
+| T38 | When eligible verified coverage is insufficient, retrieve authorized evidence, draft a structured question, solve independently and validate wording, options, units, answer and curriculum fit. | Reject unsupported, ambiguous, duplicate and incorrectly solved items. Preserve source precedence, AI label, immutable provenance and reduced evidence ceiling. Never promote private material to shared content. | PRD 017-021; TRD 10.1, 12; Schema 9; API 13, 15 |
+| T39 | Build a rubric-grounded graph that proposes claim evidence from responses. Validate citations and contradictions before deterministic scoring. Preserve MCQ and numeric behavior. | Accept supported paraphrases, reject invented evidence and limit uncertain memory influence. Surface confirmation or dispute when needed. No model decides a grade or due date. | PRD 018-021; TRD 4, 10.1, 12; Schema 11; API 13, 15 |
+| T40 | Draft explanations from authorized decision facts and verified claims. Validate grounding and safety before display and retain deterministic templates. | Reject unsupported claims, protect hidden answers and fall back on timeout or validation failure. Wording cannot change grades, schedules, rewards or consent. | PRD 016-021; TRD 4, 10.1, 12; Flow 10; UI/UX 9.12-9.16; API 13 |
+| T41 | Define redacted LangSmith traces and versioned offline datasets for extraction, mapping, generation, grading and explanations. Set reviewed quality, latency and cost thresholds before promotion. | Capture step, model, prompt, tokens, latency, validation and safe errors. Separate environments and enforce retention. Block promotion on regression or absent evidence. | TRD 10.3, 14-16, 19; Schema 13; API 19 |
+| T42 | Exercise all four graphs with designated non-production services and synthetic material. Apply T41 gates and reconcile ingestion, memory, mission selection, grading, feedback and deletion before T26. | Pass quality thresholds, ownership and privacy checks. Injection, outages, stale resumes and duplicate delivery cause no unauthorized writes or duplicate evidence. No unresolved critical or high findings. | PRD 12; TRD 10-12, 14-16, 19; Flow 20; API 22 |
+
 ## 5 Remaining-task definitions of done
 
-These gates apply to every task not already Done: `T10`, `T13`-`T16`, `T18`-`T19` and `T21`-`T31`. The acceptance
+These gates apply to every task not already Done: `T10`, `T13`-`T16`, `T18`-`T19` and `T21`-`T42`. The acceptance
 gate in Section 4 defines the delivery boundary; this section defines the minimum evidence
 required to prove that boundary. A task may be marked **Done** only when all of the following
 are true:
@@ -288,6 +317,22 @@ Known cross-task boundaries: the `reward.granted` producer and reef-detail desti
 | T30 | Every accepted UAT blocker is fixed with a regression test; affected gates are rerun; migrations, OpenAPI, clients and builds match source; release notes and known limitations are accurate; the release candidate is signed and reproducible. | Blocker-to-test traceability; successful affected CI/release gates; drift reports; signed artifact hashes and reproducible-build record; approved release notes/limitations. |
 | T31 | Production migration and deployment complete from the approved candidate; health, authentication, ingestion, mission, progress and privacy synthetic checks pass; monitoring and incident ownership are active; the rollback decision window closes with a recorded launch outcome. | Production change record and artifact hashes; migration/deployment logs; synthetic smoke results; live alert/owner verification; rollback-window decision and signed launch report. |
 
+### 5.4 AI pipeline
+
+| ID | Done criteria | Required evidence |
+| --- | --- | --- |
+| T32 | Only validated candidate evidence leaves the gateway. No model has privileged tools or write authority. | Adapter contract suite, route policy matrix, timeout and outage tests, redacted usage record and configuration runbook. |
+| T33 | The worker owns retries and the database remains authoritative across graph replay. | Crash and replay integration tests, checkpoint inspection, resume authorization tests and deletion proof. |
+| T34 | Supported formats produce bounded temporary fragments with no long-lived raw copies. | Synthetic multi-page, scanned, handwritten, corrupt and over-limit fixtures, scanner failure tests and cleanup records. |
+| T35 | Indexing and refresh preserve access boundaries during model changes and service outages. | Private service smoke test, index coverage report, rerun and stale-version tests, denied-access and retention checks. |
+| T36 | Every resolved pair is approved and traceable. Semantic outages preserve safe exact matches and uncertainty. | Labeled retrieval fixtures, ranking and mapping accuracy report, cross-owner and cross-curriculum negatives and outage tests. |
+| T37 | Text, PDF and image paths reconcile candidate decisions with committed IDs and memory exposure. | High-confidence title-only regression, ambiguity and contradiction cases, interrupted verification, duplicate commit, outbox replay and deletion integration tests. |
+| T38 | Only eligible validated items enter missions. Failed generation leaves verified selection safe. | Coverage-gap scenarios, independent solution checks, rejection fixtures, provenance and source-label assertions, dispute and evidence-limit tests. |
+| T39 | The server reproduces scores from pinned rubrics and validated evidence, including provider failure cases. | Reviewed paraphrase, contradiction, partial and uncertain cases, injection and outage tests, deterministic grading regression results. |
+| T40 | Feedback matches pinned question and learner decision facts in every delivery path. | Grounding and hallucination fixtures, pre-submission disclosure tests, fallback snapshots and unchanged-state assertions. |
+| T41 | Evaluation runs are reproducible and traces exclude files, notes, answers, credentials and direct learner identifiers. | Dataset manifests, approved thresholds, baseline reports, failing promotion test and trace redaction and access checks. |
+| T42 | Repeatable integrated runs cover real adapters, recovery and safe degradation. T26 retains the wider student journey and T28 retains load and security testing. | Per-graph evaluation reports, real-service smoke results, failure matrix, cross-user tests, redacted traces, durable-row reconciliation and deletion proofs. |
+
 ## 6 Pull request checklist
 
 Every task pull request must contain:
@@ -364,11 +409,12 @@ gaps and the limits on source verification and redistribution.
 
 T01-T22 and T24 are Done. T23 (Dima) is In Progress.
 T25 (Ginodh) is Done after [PR #69](https://github.com/Kavee-ginty/Memora/pull/69) merged at `6379ce0`. See [test evidence](../evidence/T25_API_Contract_Evidence.md).
-T26 and T27 are Ready. T28-T31 are Blocked.
+T27 is Ready. T26 and T28-T31 are Blocked.
 
 T10 ([PR #50](https://github.com/Kavee-ginty/Memora/pull/50)) and
 T19 ([PR #55](https://github.com/Kavee-ginty/Memora/pull/55)) are Done.
-All eight T26 dependencies and all six T27 dependencies are complete.
+All six T27 dependencies are complete. T26 now requires T42 in addition to its eight completed dependencies.
+T32-T42 are Blocked. Once T23 is Done, recheck T32, T34 and T35 for parallel work.
 
 T22 completed in [PR #66](https://github.com/Kavee-ginty/Memora/pull/66)
 at [0f1edb2](https://github.com/Kavee-ginty/Memora/commit/0f1edb21e6625826ade4c6c83e8a89e8972027fc).

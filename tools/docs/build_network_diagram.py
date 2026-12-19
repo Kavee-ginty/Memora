@@ -1,245 +1,297 @@
-import textwrap
-from math import atan2, cos, sin
-from pathlib import Path
+"""Render the network plan with a headless Chromium browser."""
 
-from PIL import Image, ImageDraw, ImageFont
+import itertools
+import os
+import re
+import shutil
+import subprocess
+from html import escape
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
-OUTPUT = ROOT / "docs" / "project-management" / "Memora_Development_Network_Diagram.png"
-WIDTH, HEIGHT = 4800, 3400
-
-TASKS = {
-    "T01": ("Repo baseline", 2, []),
-    "T02": ("CI and environments", 3, ["T01"]),
-    "T03": ("Flutter system and shell", 5, ["T01"]),
-    "T04": ("Database migrations", 6, ["T01"]),
-    "T05": ("OpenAPI pipeline", 4, ["T01"]),
-    "T06": ("Identity backend", 4, ["T02", "T04", "T05"]),
-    "T07": ("Mobile auth and routes", 5, ["T03", "T05", "T06"]),
-    "T08": ("Curriculum graph seed", 5, ["T04"]),
-    "T09": ("Ingestion backend", 7, ["T05", "T06", "T08"]),
-    "T10": ("Ingestion mobile", 6, ["T07", "T09"]),
-    "T11": ("Memory engine", 7, ["T08"]),
-    "T12": ("Questions and grading", 7, ["T08", "T05"]),
-    "T13": ("Mission backend", 7, ["T06", "T11", "T12"]),
-    "T14": ("Mission mobile", 7, ["T07", "T13"]),
-    "T15": ("Progress backend", 5, ["T11", "T13"]),
-    "T16": ("Progress mobile", 5, ["T07", "T15"]),
-    "T17": ("Profile backend", 4, ["T06"]),
-    "T18": ("Profile mobile", 4, ["T07", "T17"]),
-    "T19": ("Push and deep links", 4, ["T07", "T17"]),
-    "T20": ("Privacy backend", 5, ["T06", "T04"]),
-    "T21": ("Privacy mobile", 3, ["T07", "T20"]),
-    "T22": ("Offline and idempotency", 6, ["T09", "T13", "T07"]),
-    "T23": ("Security and observability", 5, ["T02", "T09", "T13", "T17", "T20"]),
-    "T24": ("Physics pilot content", 6, ["T08", "T12"]),
-    "T25": ("API and auth tests", 5, ["T09", "T13", "T15", "T17", "T20"]),
-    "T26": (
-        "End-to-end integration",
-        6,
-        ["T10", "T14", "T16", "T18", "T19", "T21", "T22", "T25"],
-    ),
-    "T27": (
-        "Accessibility and visual QA",
-        5,
-        ["T10", "T14", "T16", "T18", "T19", "T21"],
-    ),
-    "T28": ("Load security failure tests", 5, ["T23", "T26"]),
-    "T29": ("Staging and UAT", 4, ["T24", "T26", "T27", "T28"]),
-    "T30": ("Pilot fixes and RC", 5, ["T29"]),
-    "T31": ("Production pilot", 2, ["T30"]),
-}
-
-POSITIONS = {
-    "T01": (190, 1650),
-    "T02": (600, 500),
-    "T03": (600, 1100),
-    "T04": (600, 1750),
-    "T05": (600, 2400),
-    "T06": (1030, 950),
-    "T08": (1030, 2100),
-    "T17": (1470, 400),
-    "T20": (1470, 850),
-    "T09": (1470, 1300),
-    "T07": (1470, 1750),
-    "T11": (1470, 2200),
-    "T12": (1470, 2650),
-    "T18": (1930, 400),
-    "T19": (1930, 850),
-    "T21": (1930, 1300),
-    "T10": (1930, 1750),
-    "T13": (1930, 2200),
-    "T24": (1930, 2650),
-    "T14": (2390, 650),
-    "T15": (2390, 1300),
-    "T22": (2390, 1950),
-    "T23": (2390, 2600),
-    "T16": (2830, 1100),
-    "T25": (2830, 2100),
-    "T27": (3260, 1000),
-    "T26": (3260, 2050),
-    "T28": (3630, 2050),
-    "T29": (3970, 2050),
-    "T30": (4280, 2050),
-    "T31": (4590, 2050),
-}
-
-CRITICAL = {
-    "T01",
-    "T04",
-    "T08",
-    "T11",
-    "T12",
-    "T13",
-    "T15",
-    "T16",
-    "T25",
-    "T26",
-    "T28",
-    "T29",
-    "T30",
-    "T31",
-}
+PLAN = ROOT / "docs" / "project-management" / "Memora_Development_Network_Plan.md"
+OUTPUT = PLAN.with_name("Memora_Development_Network_Diagram.png")
 
 
-def font(size, bold=False):
-    name = "arialbd.ttf" if bold else "arial.ttf"
-    path = Path("C:/Windows/Fonts") / name
-    return ImageFont.truetype(str(path), size)
+def network(plan):
 
+    graph = plan.split("```mermaid")[1].split("```")[0]
+    labels = dict(re.findall(r'\["(T\d+[AB]?) (.*?) \(\d+\)"\]', graph))
+    edges = re.findall(r"(T\d+[AB]?)(?:\[.*?\])? --> (T\d+[AB]?)", graph)
+    rows = {}
+    for line in plan.split("## 5 CPM task table")[1].split("## 6 ")[0].splitlines():
+        if line.startswith("| T"):
+            cells = [v.strip(" *") for v in line.strip("|").split("|")]
+            rows[cells[0]] = cells
 
-def draw_arrow(draw, source, target, critical):
-    radius = 58
-    sx, sy = POSITIONS[source]
-    tx, ty = POSITIONS[target]
-    angle = atan2(ty - sy, tx - sx)
-    start = (sx + radius * cos(angle), sy + radius * sin(angle))
-    end = (tx - radius * cos(angle), ty - radius * sin(angle))
-    color = "#C62828" if critical else "#A9BBC8"
-    width = 8 if critical else 3
-    draw.line((start, end), fill=color, width=width)
-    x, y = end
-    a = angle
-    size = 22 if critical else 13
-    wing = 0.55
-    arrow = [
-        (x, y),
-        (x - size * cos(a - wing), y - size * sin(a - wing)),
-        (x - size * cos(a + wing), y - size * sin(a + wing)),
+    expected = {
+        (p, k) for k, row in rows.items() for p in re.findall(r"T\d+[AB]?", row[3])
+    }
+    if (
+        labels.keys() != rows.keys()
+        or set(edges) != expected
+        or len(edges) != len(expected)
+    ):
+        raise ValueError("Mermaid and CPM dependencies disagree")
+    critical = {k for k, row in rows.items() if row[8] == "0"}
+    tight = {
+        (p, k) for p, k in edges if {p, k} <= critical and rows[p][5] == rows[k][4]
+    }
+    paths = [
+        re.findall(r"T\d+[AB]?", line) for line in plan.splitlines() if "T01 ->" in line
     ]
-    draw.polygon(arrow, fill=color)
+    duration = int(rows["T31"][5])
+    if tight != {(p, k) for path in paths for p, k in itertools.pairwise(path)} or any(
+        sum(int(rows[k][2]) for k in path) != duration for path in paths
+    ):
+        raise ValueError("Critical paths disagree with CPM timings")
+
+    return labels, rows, critical, tight
+
+
+# Display order within each phase. A task can span multiple CPM entries.
+PHASES = [
+    ("Foundation", "#0f766e #f0fdfa #cbfaf1 #115853", [[1, 2, 3, 4, 5, 6, 7, 8]]),
+    (
+        "Feature delivery",
+        "#2553c6 #f0f6ff #dceafe #203f8c",
+        [[9, 11, 13, 15, 17, 19, 21], [10, 12, 14, 16, 18, 20]],
+    ),
+    (
+        "AI pipeline",
+        "#7340bc #f8f5ff #eee5ff #572895",
+        [[32, 33, 34, 37, 39, 40], [41, 35, 36, 38, 42]],
+    ),
+    (
+        "Hardening & release",
+        "#b5630b #fffbeb #fff1c2 #803e0e",
+        [[22, 23, 24, 25, 27], [26, 28, 29, 30, 31]],
+    ),
+]
+RED = "#b91c24 #fff2f2 #ffe1e1 #951820"
+GREEN = "#188048 #ecfdf3 #d9fbe5 #126537"
+WIDTH, HEIGHT = 2440, 1424
+TABLE = PLAN.with_name("Memora_Development_Task_Table.md")
+SHORT_NAMES = {
+    "T03": "Flutter design system",
+    "T04": "DB migrations & seeds",
+    "T05": "OpenAPI & client",
+    "T06": "Identity & sessions",
+    "T07": "Mobile auth & routes",
+    "T08": "Curriculum graph",
+    "T12": "Questions & grading",
+    "T15": "Progress & reef API",
+    "T17": "Profile & notifications",
+    "T20": "Privacy export & deletion",
+    "T22": "Offline sync & retries",
+    "T23": "Security & monitoring",
+    "T25": "API & authorization QA",
+    "T26": "End-to-end integration",
+    "T27": "Accessibility & visual QA",
+    "T28": "Load & failure tests",
+    "T32": "OpenRouter gateway",
+    "T34": "Document parsing & OCR",
+    "T37": "Ingestion & verification",
+    "T40": "Grounded explanations",
+    "T41": "LangSmith evaluation",
+    "T42": "AI integration tests",
+}
+
+
+def box(x, y, w, h, fill, stroke="none", border=0, radius=8):
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{radius}" fill="{fill}" stroke="{stroke}" stroke-width="{border}"/>'
+
+
+def text(x, y, value, size, color="#101b2d", weight=500, anchor="start", mono=False):
+    font = "Consolas, monospace" if mono else "Segoe UI, Arial, sans-serif"
+    return (
+        f'<text x="{x}" y="{y}" font-family="{font}" fill="{color}" font-size="{size}" '
+        f'font-weight="{weight}" text-anchor="{anchor}">{escape(value)}</text>'
+    )
+
+
+def arrow(x, y, length, vertical=False):
+    color = "#b91c24" if vertical else "#495c70"
+    return (
+        f'<g transform="translate({x} {y}) rotate({90 if vertical else 0})">'
+        f'<path d="M0 0H{length - 12}" stroke="{color}" stroke-width="4"/>'
+        f'<path d="M{length} 0l-15 -8v16Z" fill="{color}"/></g>'
+    )
+
+
+def card(row, label, area, phase, palette, x, y, w, h):
+    key, _, days, deps, start, end, _, _, slack = row
+    launch = key == "T31"
+    border, fill, tint, ink = (
+        GREEN if launch else RED if slack == "0" else palette
+    ).split()
+    badge, bw = (
+        ("PILOT MILESTONE", 150)
+        if launch
+        else ("CRITICAL PATH", 134)
+        if slack == "0"
+        else (f"PHASE {phase}", 86)
+    )
+    a = x + 14
+    yield f'<g data-task="{key}">'
+    yield box(x, y, w, h, fill, border, 3 if slack == "0" else 1.6, 9)
+    yield text(a, y + 27, key, 17, weight=750, mono=True)
+    yield text(a + 46 + 12 * (len(key) - 3), y + 27, label, 17, weight=730)
+    yield text(a, y + (58 if h > 140 else 50), f"{area}  ·  {days}d", 16, "#3b4e64")
+    req = deps.split(", ")
+    for m in range(0, len(req), 5):
+        prefix = "      " if m else "Deps  "
+        yield text(
+            a,
+            y + (84 if h > 140 else 72) + 4 * m,
+            prefix + " ".join(req[m : m + 5]),
+            14.5,
+            "#354964",
+            mono=True,
+        )
+    yield box(a, y + h - 35, bw, 24, tint, border, int(slack == "0"), 4)
+    yield text(a + bw / 2, y + h - 18, badge, 13, ink, 750, "middle")
+    yield text(x + w - 14, y + h - 18, f"Day {start}–{end}", 14, ink, 600, "end")
+    yield "</g>"
+
+
+def diagram(plan, table):
+    labels, rows, critical, tight = network(plan)
+    areas = {}
+    for line in (
+        table.split("## 3 Master tracking table")[1].split("## 4 ")[0].splitlines()
+    ):
+        if line.startswith("| T"):
+            cells = [v.strip() for v in line.strip("|").split("|")]
+            areas[cells[0]] = cells[7]
+    # Keep early integration in the parallel column if the plan splits T26.
+    split = "T26A" in rows
+    counts = [sum(map(len, cols)) for _, _, cols in PHASES]
+    summary = [
+        (f"{sum(counts)} Tasks", f"T01 – {max(areas)}", PHASES[0][1]),
+        (f"{len(PHASES)} Phases", "  ·  ".join(map(str, counts)), PHASES[1][1]),
+        (f"{rows['T31'][5]} Days", "CPM BASELINE", RED),
+        (f"{len(critical)} Critical", "ZERO FLOAT", GREEN),
+    ]
+    yield '<!doctype html><meta charset="utf-8"><style>body{margin:0}svg{display:block;width:100%}text{white-space:pre}</style>'
+    yield f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}">'
+    yield box(0, 0, WIDTH, HEIGHT, "#f7f9fc")
+    yield text(40, 70, "Memora Development Task Diagram", 44, weight=750)
+    subtitle = (
+        "T26 splits into core integration and AI regression."
+        if split
+        else "Red cards mark the critical paths to pilot launch."
+    )
+    yield text(
+        42, 116, f"{sum(counts)} tasks across four phases. {subtitle}", 23, "#3b4e64"
+    )
+    for i, (name, desc, palette) in enumerate(summary):
+        x = 1516 + i * 224
+        border, fill, _, ink = palette.split()
+        yield box(x, 32, 208, 92, fill, border, 1.8, 12)
+        yield text(x + 104, 71, name, 28, ink, 750, "middle")
+        yield text(x + 104, 102, desc, 16, ink, 650, "middle")
+
+    x = 40
+    seen = set()
+    for i, (name, palette, columns) in enumerate(PHASES):
+        border, _, tint, ink = palette.split()
+        width = 636 if i else 320
+        if i:
+            yield arrow(x - 42, 736, 40)
+        yield box(x, 164, width, 1144, "white", "#c4d0dc", 2, 14)
+        yield box(x + 1, 165, width - 2, 66, tint, radius=13)
+        yield box(x + 1, 197, width - 2, 34, tint, radius=0)
+        yield text(
+            x + 18, 206, f"PHASE {i + 1} · {name.upper()}", 23 if i else 18, ink, 750
+        )
+        yield text(
+            x + width - 16,
+            206,
+            f"{counts[i]} tasks",
+            18 if i else 15,
+            border,
+            700,
+            "end",
+        )
+        for j, column in enumerate(columns):
+            keys = [f"T{n:02}" for n in column]
+            if split and "T26" in keys:
+                keys[keys.index("T26")] = "T26B"
+            if split and "T25" in keys:
+                keys.insert(keys.index("T25") + 1, "T26A")
+            gap = {8: 12, 7: 16, 6: 24, 5: 48}[len(keys)]
+            height = (1040 + gap) / len(keys) - gap
+            left = x + 16 + j * 312
+            cw = 292 if i else 288
+            for index, key in enumerate(keys):
+                if key in seen:
+                    raise ValueError(f"Duplicate card {key}")
+                seen.add(key)
+                y = 248 + index * (height + gap)
+                if index and (keys[index - 1], key) in tight and gap >= 24:
+                    yield arrow(left + cw / 2, y - gap + 3, gap - 6, True)
+                yield from card(
+                    rows[key],
+                    SHORT_NAMES.get(key, labels[key]),
+                    areas[key[:3]],
+                    i + 1,
+                    palette,
+                    left,
+                    y,
+                    cw,
+                    height,
+                )
+        x += width + 44
+    if seen != rows.keys() or {key[:3] for key in seen} != areas.keys():
+        raise ValueError("Card layout must cover every task and schedule row")
+    yield box(40, 1332, 2360, 68, "white", "#c4d0dc", 1.5, 12)
+    legend = [(name, palette) for name, palette, _ in PHASES] + [
+        ("Zero-float task", RED),
+        ("Pilot launch", GREEN),
+    ]
+    for a, (name, palette) in zip(
+        [68, 372, 732, 1020, 1452, 1820], legend, strict=True
+    ):
+        border, fill, _, _ = palette.split()
+        yield box(a, 1354, 24, 24, fill, border, 2, 5)
+        yield text(a + 38, 1373, name, 19, weight=600)
+    yield text(2368, 1373, "Day ranges use earliest starts.", 18, "#3b4e64", 500, "end")
+    yield "</svg>"
 
 
 def build():
-    image = Image.new("RGB", (WIDTH, HEIGHT), "#FAFCFE")
-    draw = ImageDraw.Draw(image)
-
-    draw.text(
-        (170, 65),
-        "Memora Development Project Network",
-        font=font(76, True),
-        fill="#13293D",
+    browser = (
+        os.getenv("CHROME_BIN")
+        or shutil.which("chromium")
+        or shutil.which("google-chrome")
+        or r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
     )
-    draw.text(
-        (175, 155),
-        "PERT / CPM precedence network  |  59 focused workdays  |  four zero-float paths",
-        font=font(31),
-        fill="#52697A",
+    html = "\n".join(
+        diagram(PLAN.read_text(encoding="utf-8"), TABLE.read_text(encoding="utf-8"))
     )
-
-    phases = [
-        (120, 900, "FOUNDATION"),
-        (900, 1800, "CORE SERVICES"),
-        (1800, 3000, "FEATURE DELIVERY"),
-        (3000, 3750, "INTEGRATION"),
-        (3750, 4740, "RELEASE"),
-    ]
-    for left, right, title in phases:
-        draw.rounded_rectangle(
-            (left, 225, right, 3150),
-            radius=28,
-            fill="#FFFFFF",
-            outline="#D8E2EA",
-            width=3,
+    with TemporaryDirectory() as tmp:
+        source = Path(tmp) / "diagram.html"
+        source.write_text(html, encoding="utf-8")
+        png = source.with_suffix(".png")
+        subprocess.run(
+            [
+                browser,
+                "--headless",
+                "--disable-gpu",
+                "--no-first-run",
+                "--disable-background-networking",
+                f"--user-data-dir={tmp}/profile",
+                f"--window-size={WIDTH},{HEIGHT}",
+                "--force-device-scale-factor=2",
+                f"--screenshot={png}",
+                source.as_uri(),
+            ],
+            check=True,
+            timeout=60,
         )
-        box = draw.textbbox((0, 0), title, font=font(24, True))
-        draw.text(
-            ((left + right - (box[2] - box[0])) / 2, 244),
-            title,
-            font=font(24, True),
-            fill="#6A7F90",
-        )
-
-    dependencies = [(dep, task) for task, (_, _, deps) in TASKS.items() for dep in deps]
-    for source, target in dependencies:
-        if not (source in CRITICAL and target in CRITICAL):
-            draw_arrow(draw, source, target, False)
-    for source, target in dependencies:
-        if source in CRITICAL and target in CRITICAL:
-            draw_arrow(draw, source, target, True)
-
-    for task, (label, days, _) in TASKS.items():
-        x, y = POSITIONS[task]
-        critical = task in CRITICAL
-        fill = "#FFF1F1" if critical else "#EAF5FF"
-        outline = "#C62828" if critical else "#2878A5"
-        if task == "T31":
-            fill, outline = "#E9F7EF", "#238636"
-        draw.ellipse(
-            (x - 58, y - 58, x + 58, y + 58),
-            fill=fill,
-            outline=outline,
-            width=8 if critical else 5,
-        )
-        id_box = draw.textbbox((0, 0), task, font=font(38, True))
-        draw.text(
-            (x - (id_box[2] - id_box[0]) / 2, y - 25),
-            task,
-            font=font(38, True),
-            fill="#172B3A",
-        )
-
-        lines = textwrap.wrap(label, width=22)
-        label_y = y + 72
-        for line in lines[:2]:
-            box = draw.textbbox((0, 0), line, font=font(30, True))
-            draw.text(
-                (x - (box[2] - box[0]) / 2, label_y),
-                line,
-                font=font(30, True),
-                fill="#172B3A",
-            )
-            label_y += 38
-        duration = f"{days}d"
-        box = draw.textbbox((0, 0), duration, font=font(26))
-        draw.text(
-            (x - (box[2] - box[0]) / 2, label_y + 3),
-            duration,
-            font=font(26),
-            fill="#607587",
-        )
-
-    draw.rounded_rectangle(
-        (170, 3210, 1110, 3330), radius=24, fill="#FFFFFF", outline="#D8E2EA", width=3
-    )
-    draw.line((215, 3258, 320, 3258), fill="#C62828", width=10)
-    draw.text(
-        (345, 3232),
-        "Critical dependency and zero-float task",
-        font=font(25),
-        fill="#243B4A",
-    )
-    draw.line((1190, 3258, 1295, 3258), fill="#A9BBC8", width=4)
-    draw.text((1320, 3232), "Non-critical path", font=font(25), fill="#243B4A")
-    draw.text(
-        (3150, 3232),
-        "Task duration is shown below each node",
-        font=font(25),
-        fill="#52697A",
-    )
-
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    image.save(OUTPUT, optimize=True)
+        shutil.copyfile(png, OUTPUT)
     print(OUTPUT)
 
 
