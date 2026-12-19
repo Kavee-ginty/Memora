@@ -54,7 +54,7 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T19 | Push notifications and deep links | **Done** | Dasun | 4 | T07, T17 | `task/T19-push-deep-links` | Mobile and backend |
 | T20 | Privacy export and deletion backend | **Done** | Dima | 5 | T06, T04 | `task/T20-privacy-backend` | Backend privacy |
 | T21 | Privacy mobile experience | **Done** | Neleesha Peiris | 3 | T07, T20 | `task/T21-privacy-mobile` | Mobile feature |
-| T22 | Offline sync and idempotency hardening | **Review** | Ginodh | 6 | T09, T13, T07 | `task/T22-offline-idempotency` | Cross-platform |
+| T22 | Offline sync and idempotency hardening | **Done** | Ginodh | 6 | T09, T13, T07 | `task/T22-offline-idempotency` | Cross-platform |
 | T23 | Observability and security hardening | **In Progress** | Dima | 5 | T02, T09, T13, T17, T20 | `task/T23-security-observability` | Platform |
 | T24 | Verified Physics pilot content | **Done** | Neleesha | 6 | T08, T12 | `task/T24-physics-content` | Academic content |
 | T25 | API contract and authorization tests | **Ready** | - | 5 | T09, T13, T15, T17, T20 | `task/T25-api-auth-tests` | QA and backend |
@@ -362,12 +362,16 @@ gaps and the limits on source verification and redistribution.
 
 ## 7 Current next action
 
-T01-T21 and T24 are Done. T22 (Ginodh) is in [Review](../evidence/T22_Offline_Sync_Evidence.md). T23 (Dima) is In Progress.
+T01-T22 and T24 are Done. T23 (Dima) is In Progress.
 T25 and T27 are Ready. T26 and T28-T31 are Blocked.
 
 T10 ([PR #50](https://github.com/Kavee-ginty/Memora/pull/50)) and
 T19 ([PR #55](https://github.com/Kavee-ginty/Memora/pull/55)) are Done.
-All six T27 dependencies are complete. T26 still requires T22 and T25.
+All six T27 dependencies are complete. T26 still requires T25.
+
+T22 completed in [PR #66](https://github.com/Kavee-ginty/Memora/pull/66)
+at [0f1edb2](https://github.com/Kavee-ginty/Memora/commit/0f1edb21e6625826ade4c6c83e8a89e8972027fc).
+The [offline sync evidence](../evidence/T22_Offline_Sync_Evidence.md) records the hosted Android runs and automated checks.
 
 The four merged tasks were checked against [develop CI](https://github.com/Kavee-ginty/Memora/actions/runs/47637812525)
 at `2e82e3f`. All four have completed prerequisites.
