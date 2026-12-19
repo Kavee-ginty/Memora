@@ -1,6 +1,6 @@
 # Memora Development Network Plan
 
-**Status:** Initial CPM execution baseline  
+**Status:** CPM baseline with future AI pipeline work<br>
 **Prepared:** 22 October 2026  
 **Planning unit:** Focused engineering workdays  
 **Ownership model:** Developer independent task claiming  
@@ -12,7 +12,7 @@ Detailed execution contracts and tracking fields are in `./Memora_Development_Ta
 
 This is a precedence network, not a fixed staffing plan. A developer claims any task whose dependencies are complete. Several ready tasks may run in parallel. The team moves forward by merging completed tasks, not by assigning permanent feature ownership.
 
-The estimates describe task effort and provide a CPM baseline. The calculated 59-workday duration assumes unlimited parallel capacity, one focused developer per active task, immediate review, and no unavailable external dependency. Actual calendar duration changes when the team is resource constrained. Recalculate the network after estimates or dependencies change.
+The estimates describe task effort and provide a CPM baseline. The calculated 78-workday duration assumes unlimited parallel capacity, one focused developer per active task, immediate review, and no unavailable external dependency. Actual calendar duration changes when the team is resource constrained. Recalculate the network after estimates or dependencies change.
 
 ### Operating rule
 
@@ -35,9 +35,9 @@ The estimates describe task effort and provide a CPM baseline. The calculated 59
 
 ## 3 Complete development network
 
-![Memora PERT CPM development network with critical paths highlighted in red](./Memora_Development_Network_Diagram.png)
+![Memora development network with the AI pipeline and both 78-workday critical paths highlighted in red](./Memora_Development_Network_Diagram.png)
 
-The PNG is the presentation view. The Mermaid graph below remains the editable dependency source.
+The Mermaid graph and CPM table below drive the PNG. Regenerate it with `python tools/docs/build_network_diagram.py` from the repository root using Graphviz with Cairo PNG support.
 
 ```mermaid
 flowchart TD
@@ -80,6 +80,7 @@ flowchart TD
     T07 --> T21["T21 Privacy mobile (3)"]
     T20 --> T21
 
+    T04 --> T20
     T07 --> T22["T22 Offline and idempotency (6)"]
     T09 --> T22
     T13 --> T22
@@ -98,6 +99,52 @@ flowchart TD
     T17 --> T25
     T20 --> T25
 
+    T09 --> T32["T32 Model gateway (4)"]
+    T20 --> T32
+    T23 --> T32
+    T09 --> T33["T33 LangGraph worker (4)"]
+    T20 --> T33
+    T32 --> T33
+    T09 --> T34["T34 Parsing and OCR (6)"]
+    T20 --> T34
+    T23 --> T34
+    T04 --> T35["T35 Private embeddings (5)"]
+    T08 --> T35
+    T12 --> T35
+    T23 --> T35
+    T24 --> T35
+    T08 --> T36["T36 Hybrid retrieval (6)"]
+    T24 --> T36
+    T35 --> T36
+    T10 --> T37["T37 Ingestion graph (7)"]
+    T11 --> T37
+    T33 --> T37
+    T34 --> T37
+    T36 --> T37
+    T12 --> T38["T38 Question generation (8)"]
+    T13 --> T38
+    T24 --> T38
+    T33 --> T38
+    T36 --> T38
+    T12 --> T39["T39 Semantic grading (5)"]
+    T13 --> T39
+    T33 --> T39
+    T11 --> T40["T40 Explanations (4)"]
+    T13 --> T40
+    T14 --> T40
+    T33 --> T40
+    T36 --> T40
+    T23 --> T41["T41 AI evaluation (5)"]
+    T24 --> T41
+    T32 --> T41
+    T22 --> T42["T42 AI integration QA (5)"]
+    T25 --> T42
+    T37 --> T42
+    T38 --> T42
+    T39 --> T42
+    T40 --> T42
+    T41 --> T42
+
     T10 --> T26["T26 End-to-end integration (6)"]
     T14 --> T26
     T16 --> T26
@@ -106,6 +153,7 @@ flowchart TD
     T21 --> T26
     T22 --> T26
     T25 --> T26
+    T42 --> T26
     T10 --> T27["T27 Accessibility and visual QA (5)"]
     T14 --> T27
     T16 --> T27
@@ -125,21 +173,21 @@ flowchart TD
     classDef critical fill:#FDECEC,stroke:#B42318,stroke-width:3px,color:#1D2228;
     classDef normal fill:#EAF5FF,stroke:#2878A5,stroke-width:1.5px,color:#1D2228;
     classDef milestone fill:#E9F7EF,stroke:#238636,stroke-width:3px,color:#1D2228;
-    class T01,T04,T08,T11,T12,T13,T15,T16,T25,T26,T28,T29,T30 critical;
+    class T01,T04,T08,T11,T12,T13,T23,T35,T36,T38,T42,T26,T28,T29,T30 critical;
     class T31 milestone;
-    class T02,T03,T05,T06,T07,T09,T10,T14,T17,T18,T19,T20,T21,T22,T23,T24,T27 normal;
+    class T02,T03,T05,T06,T07,T09,T10,T14,T15,T16,T17,T18,T19,T20,T21,T22,T24,T25,T27,T32,T33,T34,T37,T39,T40,T41 normal;
 ```
 
 ## 4 Critical paths
 
-Four equal zero-float paths produce the 59-workday CPM duration:
+The 11 future AI tasks add 59 person-days of effort. Parallel execution raises the full project baseline from 59 to 78 workdays, a 19-day increase. These are planning estimates from day zero, not remaining time. The AI estimates use single values within the proposed ranges.
 
-1. `T01 -> T04 -> T08 -> T11 -> T13 -> T15 -> T16 -> T26 -> T28 -> T29 -> T30 -> T31`
-2. `T01 -> T04 -> T08 -> T12 -> T13 -> T15 -> T16 -> T26 -> T28 -> T29 -> T30 -> T31`
-3. `T01 -> T04 -> T08 -> T11 -> T13 -> T15 -> T25 -> T26 -> T28 -> T29 -> T30 -> T31`
-4. `T01 -> T04 -> T08 -> T12 -> T13 -> T15 -> T25 -> T26 -> T28 -> T29 -> T30 -> T31`
+Two zero-float paths share the same AI and release sequence.
 
-`T11` and `T12` are parallel critical branches; both must finish before `T13`. `T16` and `T25` are also parallel critical branches; both must finish before `T26`. A delay on any of these branches delays the current baseline unless another task is shortened.
+1. `T01 -> T04 -> T08 -> T11 -> T13 -> T23 -> T35 -> T36 -> T38 -> T42 -> T26 -> T28 -> T29 -> T30 -> T31`
+2. `T01 -> T04 -> T08 -> T12 -> T13 -> T23 -> T35 -> T36 -> T38 -> T42 -> T26 -> T28 -> T29 -> T30 -> T31`
+
+T23 supplies the security and observability controls used by the gateway, parser and embedding service. The longest AI branch runs through private embeddings, curriculum retrieval and question generation. Ingestion has one day of float. T42 must pass all four workflows and the T41 quality gates before T26 can start.
 
 ## 5 CPM task table
 
@@ -149,35 +197,46 @@ Day zero is the start of `T01`. ES is earliest start, EF earliest finish, LS lat
 | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
 | T01 | Architecture baseline and repository scaffold | 2 | None | 0 | 2 | 0 | 2 | **0** |
 | T02 | CI and development environments | 3 | T01 | 2 | 5 | 13 | 16 | 11 |
-| T03 | Flutter design system and app shell | 5 | T01 | 2 | 7 | 20 | 25 | 18 |
+| T03 | Flutter design system and app shell | 5 | T01 | 2 | 7 | 28 | 33 | 26 |
 | T04 | PostgreSQL migrations and seed framework | 6 | T01 | 2 | 8 | 2 | 8 | **0** |
-| T05 | OpenAPI models and generated client pipeline | 4 | T01 | 2 | 6 | 9 | 13 | 7 |
+| T05 | OpenAPI models and generated client pipeline | 4 | T01 | 2 | 6 | 4 | 8 | 2 |
 | T06 | Identity and session backend | 4 | T02, T04, T05 | 8 | 12 | 16 | 20 | 8 |
-| T07 | Auth bootstrap mobile and guarded routes | 5 | T03, T05, T06 | 12 | 17 | 25 | 30 | 13 |
+| T07 | Auth bootstrap mobile and guarded routes | 5 | T03, T05, T06 | 12 | 17 | 33 | 38 | 21 |
 | T08 | Curriculum and knowledge graph seed | 5 | T04, T05 | 8 | 13 | 8 | 13 | **0** |
-| T09 | Learning ingestion backend | 7 | T05, T06, T08 | 13 | 20 | 24 | 31 | 11 |
-| T10 | Learning ingestion mobile | 6 | T07, T09 | 20 | 26 | 31 | 37 | 11 |
+| T09 | Learning ingestion backend | 7 | T05, T06, T08 | 13 | 20 | 20 | 27 | 7 |
+| T10 | Learning ingestion mobile | 6 | T07, T09 | 20 | 26 | 38 | 44 | 18 |
 | T11 | Memory engine v1 | 7 | T08 | 13 | 20 | 13 | 20 | **0** |
 | T12 | Question bank and grading backend | 7 | T08, T05 | 13 | 20 | 13 | 20 | **0** |
 | T13 | Mission assembly and completion backend | 7 | T06, T11, T12 | 20 | 27 | 20 | 27 | **0** |
-| T14 | Mission mobile experience | 7 | T07, T13 | 27 | 34 | 30 | 37 | 3 |
-| T15 | Progress XP streak and reef backend | 5 | T11, T13 | 27 | 32 | 27 | 32 | **0** |
-| T16 | Progress mobile experience | 5 | T07, T15 | 32 | 37 | 32 | 37 | **0** |
-| T17 | Profile preferences and notifications backend | 4 | T06 | 12 | 16 | 28 | 32 | 16 |
-| T18 | Profile and settings mobile | 4 | T07, T17 | 17 | 21 | 33 | 37 | 16 |
-| T19 | Push notifications and deep links | 4 | T07, T17 | 17 | 21 | 33 | 37 | 16 |
-| T20 | Privacy export and deletion backend | 5 | T06, T04 | 12 | 17 | 27 | 32 | 15 |
-| T21 | Privacy mobile experience | 3 | T07, T20 | 17 | 20 | 34 | 37 | 17 |
-| T22 | Offline sync and idempotency hardening | 6 | T09, T13, T07 | 27 | 33 | 31 | 37 | 4 |
-| T23 | Observability and security hardening | 5 | T02, T09, T13, T17, T20 | 27 | 32 | 38 | 43 | 11 |
-| T24 | Verified Physics pilot content | 6 | T08, T12 | 20 | 26 | 42 | 48 | 22 |
-| T25 | API contract and authorization tests | 5 | T09, T13, T15, T17, T20 | 32 | 37 | 32 | 37 | **0** |
-| T26 | Cross-feature end-to-end integration | 6 | T10, T14, T16, T18, T19, T21, T22, T25 | 37 | 43 | 37 | 43 | **0** |
-| T27 | Accessibility and visual QA | 5 | T10, T14, T16, T18, T19, T21 | 37 | 42 | 43 | 48 | 6 |
-| T28 | Load security and failure testing | 5 | T23, T26 | 43 | 48 | 43 | 48 | **0** |
-| T29 | Staging release and UAT | 4 | T24, T26, T27, T28 | 48 | 52 | 48 | 52 | **0** |
-| T30 | Pilot fixes and release candidate | 5 | T29 | 52 | 57 | 52 | 57 | **0** |
-| T31 | Production pilot launch | 2 | T30 | 57 | 59 | 57 | 59 | **0** |
+| T14 | Mission mobile experience | 7 | T07, T13 | 27 | 34 | 40 | 47 | 13 |
+| T15 | Progress XP streak and reef backend | 5 | T11, T13 | 27 | 32 | 41 | 46 | 14 |
+| T16 | Progress mobile experience | 5 | T07, T15 | 32 | 37 | 51 | 56 | 19 |
+| T17 | Profile preferences and notifications backend | 4 | T06 | 12 | 16 | 23 | 27 | 11 |
+| T18 | Profile and settings mobile | 4 | T07, T17 | 17 | 21 | 52 | 56 | 35 |
+| T19 | Push notifications and deep links | 4 | T07, T17 | 17 | 21 | 52 | 56 | 35 |
+| T20 | Privacy export and deletion backend | 5 | T06, T04 | 12 | 17 | 22 | 27 | 10 |
+| T21 | Privacy mobile experience | 3 | T07, T20 | 17 | 20 | 53 | 56 | 36 |
+| T22 | Offline sync and idempotency hardening | 6 | T09, T13, T07 | 27 | 33 | 45 | 51 | 18 |
+| T23 | Observability and security hardening | 5 | T02, T09, T13, T17, T20 | 27 | 32 | 27 | 32 | **0** |
+| T24 | Verified Physics pilot content | 6 | T08, T12 | 20 | 26 | 26 | 32 | 6 |
+| T25 | API contract and authorization tests | 5 | T09, T13, T15, T17, T20 | 32 | 37 | 46 | 51 | 14 |
+| T26 | Cross-feature end-to-end integration | 6 | T10, T14, T16, T18, T19, T21, T22, T25, T42 | 56 | 62 | 56 | 62 | **0** |
+| T27 | Accessibility and visual QA | 5 | T10, T14, T16, T18, T19, T21 | 37 | 42 | 62 | 67 | 25 |
+| T28 | Load security and failure testing | 5 | T23, T26 | 62 | 67 | 62 | 67 | **0** |
+| T29 | Staging release and UAT | 4 | T24, T26, T27, T28 | 67 | 71 | 67 | 71 | **0** |
+| T30 | Pilot fixes and release candidate | 5 | T29 | 71 | 76 | 71 | 76 | **0** |
+| T31 | Production pilot launch | 2 | T30 | 76 | 78 | 76 | 78 | **0** |
+| T32 | OpenRouter gateway and structured outputs | 4 | T09, T20, T23 | 32 | 36 | 35 | 39 | 3 |
+| T33 | LangGraph worker and checkpoints | 4 | T09, T20, T32 | 36 | 40 | 39 | 43 | 3 |
+| T34 | Secure document parsing and OCR | 6 | T09, T20, T23 | 32 | 38 | 38 | 44 | 6 |
+| T35 | Private embeddings and vector indexing | 5 | T04, T08, T12, T23, T24 | 32 | 37 | 32 | 37 | **0** |
+| T36 | Hybrid retrieval and curriculum resolution | 6 | T08, T24, T35 | 37 | 43 | 37 | 43 | **0** |
+| T37 | Ingestion and verification graph | 7 | T10, T11, T33, T34, T36 | 43 | 50 | 44 | 51 | 1 |
+| T38 | Grounded fallback question generation | 8 | T12, T13, T24, T33, T36 | 43 | 51 | 43 | 51 | **0** |
+| T39 | Semantic short-answer evaluation | 5 | T12, T13, T33 | 40 | 45 | 46 | 51 | 6 |
+| T40 | Grounded feedback and explanations | 4 | T11, T13, T14, T33, T36 | 43 | 47 | 47 | 51 | 4 |
+| T41 | LangSmith tracing and AI evaluation | 5 | T23, T24, T32 | 36 | 41 | 46 | 51 | 10 |
+| T42 | AI pipeline integration and failure testing | 5 | T22, T25, T37, T38, T39, T40, T41 | 51 | 56 | 51 | 56 | **0** |
 
 ## 6 Parallel work windows
 
@@ -186,10 +245,13 @@ Day zero is the start of `T01`. ES is earliest start, EF earliest finish, LS lat
 | After T01 | T04 | T02, T03 and T05 |
 | After T04 and T05 | T08 | T06 after its other inputs |
 | After T08 | T11 and T12 in parallel | T09 when T06 is ready |
-| After T13 | T15 | T14, T22 and T23 |
-| After T15 | T16 and T25 in parallel | Profile, privacy, notifications and content branches |
-| Before T26 | Finish both critical branches | T10, T14, T18, T19, T21 and T22 must also converge |
-| After T26 | T28 | T27 and remaining pilot content |
+| After T13 | T23 once T02, T09, T17 and T20 are complete | T14, T15 and T22 as inputs allow. T24 can proceed from T08 and T12. |
+| After T23 | T35 once T24 is complete | T32 and T34. T16, T25 and T27 follow their own dependencies. |
+| After T35 | T36 | T33 and T41 can run in parallel once T32 and their other inputs are complete. |
+| Graph development | T38 after T33, T36 and content inputs | T37 also needs T34. T39 can start from T33 and grading inputs. T40 uses T33 and T36 with existing learning services. |
+| Before T26 | T42 after T37-T41, T22 and T25 | T27 remains independent of the AI work. All original T26 dependencies still apply. |
+| After T26 | T28 | Complete any remaining T27 checks before T29. |
+
 | Release | T29 then T30 then T31 | No parallel task may bypass a release gate |
 
 ## 7 Task completion contracts
@@ -201,6 +263,9 @@ Day zero is the start of `T01`. ES is earliest start, EF earliest finish, LS lat
 | Mission T13-T16 | Idempotent mission lifecycle and matching mobile states, including progress projections |
 | Account T17-T21 | Preferences, push/deep links, privacy workflows and mobile recovery states |
 | Hardening T22-T25 | Offline reconciliation, observability, security, pilot content and authorization contracts |
+| AI infrastructure T32-T36 | Policy-controlled gateway, resumable worker, safe parsing, private vector indexing and authorized canonical mapping |
+| AI workflows T37-T40 | Verified ingestion, independently checked question fallback, rubric evidence and grounded feedback |
+| AI quality T41-T42 | Redacted evaluation suite and passing integrated evidence for all four graphs before T26 |
 | Integration T26-T28 | Required end-to-end scenario, accessibility checks and failure/load/security evidence |
 | Release T29-T31 | Staging approval, resolved pilot blockers, signed release artifacts and monitored launch |
 
