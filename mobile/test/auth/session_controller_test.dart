@@ -126,6 +126,36 @@ void main() {
       },
     );
 
+    test('revokes push before revoking the session', () async {
+      await controller.signInWithEmailPassword(
+        email: 'student@memora.internal',
+        password: 'Password123!',
+      );
+      var pushRevokeCalled = false;
+      controller.revokePushBeforeSignOut = (accessToken) async {
+        expect(accessToken, isNotEmpty);
+        expect(mockSession.revokeCallCount, 0);
+        pushRevokeCalled = true;
+        return true;
+      };
+
+      expect(await controller.signOut(), isTrue);
+      expect(pushRevokeCalled, isTrue);
+      expect(mockSession.revokeCallCount, 1);
+    });
+
+    test('reports unconfirmed push revocation after local sign-out', () async {
+      await controller.signInWithEmailPassword(
+        email: 'student@memora.internal',
+        password: 'Password123!',
+      );
+      controller.revokePushBeforeSignOut = (_) async => false;
+
+      expect(await controller.signOut(), isFalse);
+      expect(controller.state.phase, AppSessionPhase.signedOut);
+      expect(controller.state.failure?.code, 'remote_revocation_unconfirmed');
+    });
+
     test(
       'Sign out completes locally even when remote revocation fails',
       () async {
@@ -147,6 +177,165 @@ void main() {
           equals('remote_revocation_unconfirmed'),
         );
         expect(controller.state.session, isNull);
+      },
+    );
+
+    test(
+      'Reauthentication refreshes the token without bootstrapping or clearing',
+      () async {
+        mockAuth.emailSignInUserId = 'usr_1';
+        mockAuth.emailSignInEmail = 'student@memora.internal';
+        await controller.signInWithEmailPassword(
+          email: 'student@memora.internal',
+          password: 'Password123!',
+        );
+        final bootstrapCalls = mockSession.bootstrapCallCount;
+        final previousToken = controller.state.session!.accessToken;
+
+        await controller.reauthenticateWithEmailPassword(
+          email: 'student@memora.internal',
+          password: 'Password123!',
+        );
+
+        expect(controller.state.phase, AppSessionPhase.active);
+        expect(controller.state.session?.userId, 'usr_1');
+        expect(controller.state.session?.accessToken, isNot(previousToken));
+        expect(controller.state.bootstrapData, isNotNull);
+        expect(mockSession.bootstrapCallCount, bootstrapCalls);
+        expect(mockAuth.signOutCallCount, 0);
+      },
+    );
+
+    test('Reauthentication with another account clears the session', () async {
+      await controller.signInWithEmailPassword(
+        email: 'student@memora.internal',
+        password: 'Password123!',
+      );
+      mockAuth.emailSignInUserId = 'usr_other';
+
+      await expectLater(
+        controller.reauthenticateWithEmailPassword(
+          email: 'other@memora.internal',
+          password: 'Password123!',
+        ),
+        throwsA(
+          isA<AuthFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'reauth_account_mismatch',
+          ),
+        ),
+      );
+
+      expect(controller.state.phase, AppSessionPhase.signedOut);
+      expect(controller.state.failure?.code, 'reauth_account_mismatch');
+      expect(mockAuth.signOutCallCount, 1);
+    });
+
+    test(
+      'Google reauthentication applies a same-account provider session',
+      () async {
+        mockAuth.emitSession(
+          const AuthSession(
+            accessToken: 'initial_token',
+            userId: 'usr_1',
+            email: 'student@memora.internal',
+          ),
+        );
+        await controller.initialize();
+        final bootstrapCalls = mockSession.bootstrapCallCount;
+        mockAuth.googleUserId = 'usr_1';
+
+        await controller.reauthenticateWithGoogle(redirectUri: 'memora://auth');
+        await Future<void>.delayed(Duration.zero);
+
+        expect(controller.state.phase, AppSessionPhase.active);
+        expect(controller.state.session?.accessToken, 'mock_google_token');
+        expect(mockSession.bootstrapCallCount, bootstrapCalls);
+      },
+    );
+
+    test(
+      'Deletion pending projection can be applied and cleared locally',
+      () async {
+        mockAuth.emitSession(
+          const AuthSession(accessToken: 'token_1', userId: 'usr_1'),
+        );
+        await controller.initialize();
+
+        controller.markDeletionPending('del_1');
+        expect(
+          controller.state.bootstrapData?.accountStatus,
+          AccountStatusDomain.deletionPending,
+        );
+        expect(
+          controller.state.bootstrapData?.pendingPrivacyRequests.single.id,
+          'del_1',
+        );
+
+        controller.clearDeletionPending(requestId: 'del_1');
+        expect(
+          controller.state.bootstrapData?.accountStatus,
+          AccountStatusDomain.active,
+        );
+        expect(controller.state.bootstrapData?.pendingPrivacyRequests, isEmpty);
+      },
+    );
+
+    test(
+      'Privacy summaries can be refreshed and cleared without account changes',
+      () async {
+        mockAuth.emitSession(
+          const AuthSession(accessToken: 'token_1', userId: 'usr_1'),
+        );
+        await controller.initialize();
+
+        controller.upsertPrivacyRequestSummary(
+          requestId: 'exp_1',
+          status: 'requested',
+        );
+        expect(
+          controller.state.bootstrapData?.pendingPrivacyRequests.single.status,
+          'requested',
+        );
+
+        controller.upsertPrivacyRequestSummary(
+          requestId: 'exp_1',
+          status: 'processing',
+        );
+        expect(
+          controller.state.bootstrapData?.pendingPrivacyRequests.single.status,
+          'processing',
+        );
+        expect(
+          controller.state.bootstrapData?.accountStatus,
+          AccountStatusDomain.active,
+        );
+
+        controller.clearPrivacyRequest(requestId: 'exp_1');
+        expect(controller.state.bootstrapData?.pendingPrivacyRequests, isEmpty);
+        expect(
+          controller.state.bootstrapData?.accountStatus,
+          AccountStatusDomain.active,
+        );
+      },
+    );
+
+    test(
+      'Confirmed deletion clears local credentials without remote revoke',
+      () async {
+        mockAuth.emitSession(
+          const AuthSession(accessToken: 'token_1', userId: 'usr_1'),
+        );
+        await controller.initialize();
+        mockSession.revokeCallCount = 0;
+
+        await controller.clearAfterConfirmedDeletion();
+
+        expect(controller.state.phase, AppSessionPhase.signedOut);
+        expect(controller.state.session, isNull);
+        expect(mockAuth.signOutCallCount, 1);
+        expect(mockSession.revokeCallCount, 0);
       },
     );
 

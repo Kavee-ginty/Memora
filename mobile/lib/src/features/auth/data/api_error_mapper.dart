@@ -29,6 +29,10 @@ const Map<String, String> _safeMessages = <String, String>{
   'temporarily_unavailable':
       'Memora is temporarily unavailable. Please try again shortly.',
   'operation_in_progress': 'That request is still processing. Please wait.',
+  'confirmation_required': 'Confirm that you understand this action.',
+  'deletion_cancellation_disallowed':
+      'This deletion can no longer be cancelled.',
+  'not_found': 'That privacy request was not found.',
 };
 
 /// Failure codes that always map to an expired-session outcome.
@@ -53,7 +57,7 @@ const Set<String> _retryableCodes = <String>{
 AuthFailure mapDioExceptionToFailure(DioException error) {
   final status = error.response?.statusCode;
 
-  final envelope = _parseEnvelope(error.response?.data);
+  final envelope = parseApiErrorEnvelope(error.response?.data);
 
   if (envelope != null) {
     final code = envelope.error.code;
@@ -91,7 +95,7 @@ AuthFailure mapDioExceptionToFailure(DioException error) {
   return AuthFailure.unknown();
 }
 
-ErrorEnvelope? _parseEnvelope(Object? data) {
+ErrorEnvelope? parseApiErrorEnvelope(Object? data) {
   if (data is! Map) return null;
 
   try {

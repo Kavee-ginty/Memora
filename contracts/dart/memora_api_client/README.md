@@ -75,6 +75,7 @@ Class | Method | HTTP request | Description
 [*CurriculumApi*](doc/CurriculumApi.md) | [**listConceptProgress**](doc/CurriculumApi.md#listconceptprogress) | **GET** /v1/subjects/{subject_id}/concept-progress | List due and near-due concept progress for a subject
 [*HealthApi*](doc/HealthApi.md) | [**healthLive**](doc/HealthApi.md#healthlive) | **GET** /health/live | Live
 [*HealthApi*](doc/HealthApi.md) | [**healthReady**](doc/HealthApi.md#healthready) | **GET** /health/ready | Ready
+[*HomeApi*](doc/HomeApi.md) | [**getHome**](doc/HomeApi.md#gethome) | **GET** /v1/home | Get Home
 [*LearningUpdatesApi*](doc/LearningUpdatesApi.md) | [**createLearningUpdate**](doc/LearningUpdatesApi.md#createlearningupdate) | **POST** /v1/learning-updates | Create a text or upload-backed learning update
 [*LearningUpdatesApi*](doc/LearningUpdatesApi.md) | [**createUploadGrant**](doc/LearningUpdatesApi.md#createuploadgrant) | **POST** /v1/learning-updates/{update_id}/uploads | Request a temporary signed upload grant
 [*LearningUpdatesApi*](doc/LearningUpdatesApi.md) | [**deleteLearningUpdate**](doc/LearningUpdatesApi.md#deletelearningupdate) | **DELETE** /v1/learning-updates/{update_id} | Discard a draft or cancel an unfinished workflow
@@ -83,6 +84,15 @@ Class | Method | HTTP request | Description
 [*LearningUpdatesApi*](doc/LearningUpdatesApi.md) | [**listLearningUpdates**](doc/LearningUpdatesApi.md#listlearningupdates) | **GET** /v1/learning-updates | List the authenticated student&#39;s learning updates
 [*LearningUpdatesApi*](doc/LearningUpdatesApi.md) | [**retryLearningUpdate**](doc/LearningUpdatesApi.md#retrylearningupdate) | **POST** /v1/learning-updates/{update_id}/retry | Retry an eligible failed stage
 [*LearningUpdatesApi*](doc/LearningUpdatesApi.md) | [**updateLearningUpdate**](doc/LearningUpdatesApi.md#updatelearningupdate) | **PATCH** /v1/learning-updates/{update_id} | Edit an eligible draft update
+[*MissionsApi*](doc/MissionsApi.md) | [**completeMission**](doc/MissionsApi.md#completemission) | **POST** /v1/missions/{mission_id}/complete | Complete a mission from persisted eligible item states
+[*MissionsApi*](doc/MissionsApi.md) | [**getMission**](doc/MissionsApi.md#getmission) | **GET** /v1/missions/{mission_id} | Read a mission preview and authoritative progress
+[*MissionsApi*](doc/MissionsApi.md) | [**getMissionItem**](doc/MissionsApi.md#getmissionitem) | **GET** /v1/missions/{mission_id}/items/{item_id} | Read the authorized current mission item
+[*MissionsApi*](doc/MissionsApi.md) | [**getMissionResults**](doc/MissionsApi.md#getmissionresults) | **GET** /v1/missions/{mission_id}/results | Read stable mission completion results
+[*MissionsApi*](doc/MissionsApi.md) | [**getTodayMission**](doc/MissionsApi.md#gettodaymission) | **GET** /v1/missions/today | Read or assemble today&#39;s bounded Daily Mission
+[*MissionsApi*](doc/MissionsApi.md) | [**pauseMission**](doc/MissionsApi.md#pausemission) | **POST** /v1/missions/{mission_id}/pause | Pause an active mission without losing progress
+[*MissionsApi*](doc/MissionsApi.md) | [**skipMissionItem**](doc/MissionsApi.md#skipmissionitem) | **POST** /v1/missions/{mission_id}/items/{item_id}/skip | Record one permitted mission-item skip
+[*MissionsApi*](doc/MissionsApi.md) | [**startMission**](doc/MissionsApi.md#startmission) | **POST** /v1/missions/{mission_id}/start | Start or resume a mission with pinned question versions
+[*MissionsApi*](doc/MissionsApi.md) | [**submitAttempt**](doc/MissionsApi.md#submitattempt) | **POST** /v1/missions/{mission_id}/items/{item_id}/attempts | Submit and grade one answer envelope
 [*PrivacyApi*](doc/PrivacyApi.md) | [**cancelPrivacyDeletion**](doc/PrivacyApi.md#cancelprivacydeletion) | **POST** /v1/privacy/deletions/{request_id}/cancel | Cancel pending account deletion
 [*PrivacyApi*](doc/PrivacyApi.md) | [**createPrivacyDeletion**](doc/PrivacyApi.md#createprivacydeletion) | **POST** /v1/privacy/deletions | Request account deletion
 [*PrivacyApi*](doc/PrivacyApi.md) | [**createPrivacyExport**](doc/PrivacyApi.md#createprivacyexport) | **POST** /v1/privacy/exports | Request account data export
@@ -94,9 +104,14 @@ Class | Method | HTTP request | Description
 [*ProfileApi*](doc/ProfileApi.md) | [**getProfilePreferences**](doc/ProfileApi.md#getprofilepreferences) | **GET** /v1/profile/preferences | Get profile preferences
 [*ProfileApi*](doc/ProfileApi.md) | [**updateProfile**](doc/ProfileApi.md#updateprofile) | **PATCH** /v1/profile | Update the authenticated profile
 [*ProfileApi*](doc/ProfileApi.md) | [**updateProfilePreferences**](doc/ProfileApi.md#updateprofilepreferences) | **PATCH** /v1/profile/preferences | Update profile preferences
+[*ProgressApi*](doc/ProgressApi.md) | [**getProgressStatistics**](doc/ProgressApi.md#getprogressstatistics) | **GET** /v1/progress/statistics | Get Progress Statistics
+[*ProgressApi*](doc/ProgressApi.md) | [**getReef**](doc/ProgressApi.md#getreef) | **GET** /v1/seabed/reefs/{subject_id} | Get Reef
+[*ProgressApi*](doc/ProgressApi.md) | [**getSeabed**](doc/ProgressApi.md#getseabed) | **GET** /v1/seabed | Get Seabed
 [*ReportsApi*](doc/ReportsApi.md) | [**createQuestionReport**](doc/ReportsApi.md#createquestionreport) | **POST** /v1/questions/{question_version_id}/reports | Report a question, answer, explanation or grading issue
 [*ReportsApi*](doc/ReportsApi.md) | [**getQuestionReport**](doc/ReportsApi.md#getquestionreport) | **GET** /v1/question-reports/{report_id} | Read a question report and its safe resolution state
 [*ReportsApi*](doc/ReportsApi.md) | [**listQuestionReports**](doc/ReportsApi.md#listquestionreports) | **GET** /v1/question-reports | List the authenticated student&#39;s question reports
+[*RewardsApi*](doc/RewardsApi.md) | [**listRewards**](doc/RewardsApi.md#listrewards) | **GET** /v1/rewards | List Rewards
+[*RewardsApi*](doc/RewardsApi.md) | [**updateRewardPlacement**](doc/RewardsApi.md#updaterewardplacement) | **PATCH** /v1/rewards/{reward_grant_id} | Update Reward Placement
 [*SessionApi*](doc/SessionApi.md) | [**bootstrapSession**](doc/SessionApi.md#bootstrapsession) | **GET** /v1/session/bootstrap | Bootstrap the authenticated session
 [*SessionApi*](doc/SessionApi.md) | [**deleteDevice**](doc/SessionApi.md#deletedevice) | **DELETE** /v1/devices/{device_id} | Remove a notification device
 [*SessionApi*](doc/SessionApi.md) | [**registerDevice**](doc/SessionApi.md#registerdevice) | **POST** /v1/devices | Register or refresh a notification device
@@ -112,7 +127,9 @@ Class | Method | HTTP request | Description
  - [AccessibilityPreferences](doc/AccessibilityPreferences.md)
  - [AccountStatus](doc/AccountStatus.md)
  - [ActiveMissionSummary](doc/ActiveMissionSummary.md)
+ - [AnswerPayload](doc/AnswerPayload.md)
  - [AsyncOperation](doc/AsyncOperation.md)
+ - [AttemptResult](doc/AttemptResult.md)
  - [CandidateListResponse](doc/CandidateListResponse.md)
  - [CandidateResponse](doc/CandidateResponse.md)
  - [CandidateStatus](doc/CandidateStatus.md)
@@ -140,6 +157,8 @@ Class | Method | HTTP request | Description
  - [FirstMissionSummary](doc/FirstMissionSummary.md)
  - [HealthResponse](doc/HealthResponse.md)
  - [HealthStatus](doc/HealthStatus.md)
+ - [HomeMission](doc/HomeMission.md)
+ - [HomeResponse](doc/HomeResponse.md)
  - [IdempotencyHeaders](doc/IdempotencyHeaders.md)
  - [InputType](doc/InputType.md)
  - [KnowledgeCommitResponse](doc/KnowledgeCommitResponse.md)
@@ -148,6 +167,18 @@ Class | Method | HTTP request | Description
  - [LearningUpdateListResponse](doc/LearningUpdateListResponse.md)
  - [LearningUpdateResponse](doc/LearningUpdateResponse.md)
  - [LearningUpdateStatus](doc/LearningUpdateStatus.md)
+ - [MediaReference](doc/MediaReference.md)
+ - [MissionCompletionResult](doc/MissionCompletionResult.md)
+ - [MissionItemResponse](doc/MissionItemResponse.md)
+ - [MissionManifest](doc/MissionManifest.md)
+ - [MissionManifestItem](doc/MissionManifestItem.md)
+ - [MissionMediaLinks](doc/MissionMediaLinks.md)
+ - [MissionReefResult](doc/MissionReefResult.md)
+ - [MissionRewardGrant](doc/MissionRewardGrant.md)
+ - [MissionStreakResult](doc/MissionStreakResult.md)
+ - [MissionSummary](doc/MissionSummary.md)
+ - [MultipleChoiceAnswer](doc/MultipleChoiceAnswer.md)
+ - [NumericAnswer](doc/NumericAnswer.md)
  - [PageConceptProgressItem](doc/PageConceptProgressItem.md)
  - [PageMeta](doc/PageMeta.md)
  - [PageParams](doc/PageParams.md)
@@ -163,26 +194,43 @@ Class | Method | HTTP request | Description
  - [ProfileResponse](doc/ProfileResponse.md)
  - [ProfileSummary](doc/ProfileSummary.md)
  - [ProfileUpdateRequest](doc/ProfileUpdateRequest.md)
+ - [ProgressStatisticsResponse](doc/ProgressStatisticsResponse.md)
+ - [PublicQuestion](doc/PublicQuestion.md)
+ - [PublicQuestionOption](doc/PublicQuestionOption.md)
+ - [PublicResponseConfig](doc/PublicResponseConfig.md)
  - [QuestionReportCreateRequest](doc/QuestionReportCreateRequest.md)
  - [QuestionReportResponse](doc/QuestionReportResponse.md)
  - [QuestionReportSummary](doc/QuestionReportSummary.md)
+ - [ReefDetail](doc/ReefDetail.md)
+ - [ReefSummary](doc/ReefSummary.md)
  - [RequestHeaders](doc/RequestHeaders.md)
  - [RetryLearningUpdateRequest](doc/RetryLearningUpdateRequest.md)
+ - [RewardGrant](doc/RewardGrant.md)
+ - [RewardInventoryResponse](doc/RewardInventoryResponse.md)
+ - [RewardPlacementRequest](doc/RewardPlacementRequest.md)
  - [SchedulingExplanation](doc/SchedulingExplanation.md)
+ - [SeabedReef](doc/SeabedReef.md)
+ - [SeabedResponse](doc/SeabedResponse.md)
  - [SessionBootstrapResponse](doc/SessionBootstrapResponse.md)
  - [SessionRevocationScope](doc/SessionRevocationScope.md)
  - [SessionRevokeRequest](doc/SessionRevokeRequest.md)
+ - [ShortAnswerText](doc/ShortAnswerText.md)
+ - [SingleChoiceAnswer](doc/SingleChoiceAnswer.md)
  - [SourceUploadSummary](doc/SourceUploadSummary.md)
  - [SubjectSummary](doc/SubjectSummary.md)
+ - [SubmitAttemptRequest](doc/SubmitAttemptRequest.md)
  - [SubmitVerificationDecisionsRequest](doc/SubmitVerificationDecisionsRequest.md)
  - [SubmitVerificationDecisionsResponse](doc/SubmitVerificationDecisionsResponse.md)
+ - [TodayMissionResponse](doc/TodayMissionResponse.md)
  - [UpdateLearningUpdateRequest](doc/UpdateLearningUpdateRequest.md)
  - [UploadGrantRequest](doc/UploadGrantRequest.md)
  - [UploadGrantResponse](doc/UploadGrantResponse.md)
  - [UploadStatus](doc/UploadStatus.md)
+ - [Value](doc/Value.md)
  - [VerificationDecision](doc/VerificationDecision.md)
  - [VerificationDecisionResult](doc/VerificationDecisionResult.md)
  - [VerificationDecisionValue](doc/VerificationDecisionValue.md)
+ - [XpSeriesPoint](doc/XpSeriesPoint.md)
 
 
 ## Documentation For Authorization

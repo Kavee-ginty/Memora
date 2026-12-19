@@ -8,7 +8,7 @@ The T02 quality baseline is defined in `.github/workflows/ci.yml`. It runs on ev
 | --- | --- | --- |
 | `Backend format, lint and tests` | Ruff formatting, Ruff lint and backend unit tests. Database-dependent migration tests are excluded here and run in the migration job. | None |
 | `Flutter format, analyze and tests` | Dart formatting, Flutter analysis and widget tests | None |
-| `Compose configuration` | Resolves the local Compose definition without starting services | None |
+| `Compose configuration and check selection` | Validates both Compose configurations and the deployment script, tests the selection rules and identifies affected jobs | Job list |
 | `Migration checks` | Applies T04 migrations to a fresh pgvector database and runs T04 migration tests when that tooling is present; fails clearly if tests exist without the Alembic configuration | None |
 | `OpenAPI and Dart client` | Calls the T05 contract workflow: backend contract tests, OpenAPI and Dart client drift, generated-client analysis and client tests | None |
 | `Dependency and secret scans` | Hash-locked Python audit, git-history secret scan and repository vulnerability/secret scan | None |
@@ -16,9 +16,24 @@ The T02 quality baseline is defined in `.github/workflows/ci.yml`. It runs on ev
 | `Backend container build` | Builds and scans the backend image, then creates a CycloneDX SBOM | `memora-backend-image` |
 | `CI gate` | Aggregates every T02 job and fails if any required job did not succeed | None |
 
-Configure branch protection to require the `CI gate` check. Do not require the individual T02 jobs separately; the gate reports their results. The gate calls the T05 contract workflow, so contract drift blocks every pull request. Do not require the standalone path-filtered `OpenAPI and Dart client` check separately; it does not report on pull requests that do not touch contract paths.
+## Which jobs run
 
-`CI gate` uses `if: always()` and requires every listed job result to be exactly `success`. A failed, cancelled or skipped required job makes the gate fail. If the entire workflow run is cancelled before the gate starts, GitHub cannot report a gate result; branch protection must treat the missing required check as not passing.
+Require `CI gate` in branch protection. Every run includes Compose validation and check selection, dependency and secret scans, and the gate. Pushes to `main` and manual runs execute the full suite.
+
+For pull requests and pushes to `develop`, combine all applicable rows.
+
+| Changed paths | Additional checks |
+| --- | --- |
+| `docs/**`, root `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `SETUP.md` | None |
+| `backend/**`, `content/**` | Backend tests, migrations and database tests, API contracts, container build and scan |
+| `mobile/**` | Flutter formatting, analysis and tests |
+| `mobile/android/**`, `mobile/pubspec.*` | Also build the debug APK |
+| Push to `develop` touching mobile files outside `mobile/test/**` | Also build the debug APK |
+| Other paths, including shared clients, tooling and workflows | Full suite |
+
+`.github/scripts/ci_plan.py` compares the PR base with the checked-out merge commit, or the pre-push commit with the new tip. Moves count at both paths. Missing history triggers the full suite. Run `python -m unittest discover -s .github/scripts` to check the rules locally.
+
+`CI gate` runs with `if: always()`. Selected jobs must succeed and unselected jobs must report `skipped`. A missing plan, failed check, cancellation or unexpected skip blocks the gate. If the whole run is cancelled, branch protection must require a successful gate before merge.
 
 ## Ownership boundaries
 
@@ -41,13 +56,13 @@ T05 owns `tools/contracts/generate_contracts.py`, generated OpenAPI, generated D
 
 T02's `CI gate` calls the T05 workflow through `workflow_call` as the `OpenAPI and Dart client` job. It does not duplicate the generator, so there is still one source of truth. The called workflow runs the backend contract tests, `python tools/contracts/generate_contracts.py --check`, generated-client analysis and client contract tests.
 
-The standalone `pull_request` and `push` triggers keep their path filters for T05's own runs. Those filters do not apply to a reusable-workflow call, so the gate runs the contract checks on every pull request, including pull requests that do not touch contract paths. The standalone path-filtered check is not a reliable required check; require only `CI gate` in branch protection.
+The reusable workflow has only a `workflow_call` trigger. CI calls it once per selected run, avoiding a second copy on backend and contract changes.
 
 T05 integration checklist:
 
 1. Confirm the merged generator and Dart client are the reviewed artifacts.
 2. Confirm the reusable workflow passes on a hosted runner and that the gate reports it.
-3. Require `CI gate`, not the standalone path-filtered check, in branch protection.
+3. Require `CI gate` in branch protection.
 
 ## Dependency and secret scanning
 
@@ -177,7 +192,7 @@ docker run --rm -v "${artifactDir}:/work" aquasec/trivy:0.76.1@sha256:790fd66d16
 
 - Hosted GitHub Actions execution is confirmed only after the branch is pushed and the workflow runs.
 - T04 migration checks stay skipped only while both the Alembic files and the migration test file are absent. A partial integration that adds tests without the Alembic configuration fails closed.
-- OpenAPI drift is T05-owned and runs inside `CI gate` through the reusable T05 workflow. Hosted execution is still unconfirmed until the branch is pushed. Do not require the standalone path-filtered `OpenAPI and Dart client` check directly.
+- OpenAPI drift is T05-owned and runs inside `CI gate` through the reusable T05 workflow.
 - Local migration tests are validated on Windows against the Compose database through `127.0.0.1`. Hosted CI runs the same tests on Linux against a service container.
 - Branch protection is configured in GitHub settings, not in this repository.
 - Builds are unsigned and unpushed; deployment and release signing are outside T02.

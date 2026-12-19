@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   backend:
+    needs: compose
+    if: contains(fromJSON(needs.compose.outputs.jobs), 'backend')
     name: Backend format, lint and tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -48,6 +50,8 @@ jobs:
           fi
 
   flutter:
+    needs: compose
+    if: contains(fromJSON(needs.compose.outputs.jobs), 'flutter')
     name: Flutter format, analyze and tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -75,14 +79,24 @@ jobs:
         run: flutter test
 
   compose:
-    name: Compose configuration
+    name: Compose configuration and check selection
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Test check selection
+        run: python3 -m unittest discover -s .github/scripts
+      - name: Select checks for the merged changes
+        id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 .github/scripts/ci_plan.py >> "$GITHUB_OUTPUT"
       - name: Validate Compose configuration
         run: |
           docker compose --env-file .env.example -f infra/compose.yaml config --quiet
@@ -93,6 +107,8 @@ jobs:
           bash -n infra/development/deploy.sh
 
   migrations:
+    needs: compose
+    if: contains(fromJSON(needs.compose.outputs.jobs), 'migrations')
     name: Migration checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -171,6 +187,8 @@ jobs:
           python -m pytest tests/test_privacy_db_contracts.py
 
   contracts:
+    needs: compose
+    if: contains(fromJSON(needs.compose.outputs.jobs), 'contracts')
     name: OpenAPI and Dart client
     uses: ./.github/workflows/contracts.yml
 
@@ -225,6 +243,8 @@ jobs:
             /repo
 
   flutter-build:
+    needs: compose
+    if: contains(fromJSON(needs.compose.outputs.jobs), 'flutter-build')
     name: Flutter debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -241,6 +261,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('mobile/android/gradle/wrapper/gradle-wrapper.properties', 'mobile/android/**/*.gradle*', 'mobile/pubspec.lock') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
       - name: Install Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -260,6 +289,8 @@ jobs:
           retention-days: 7
 
   container:
+    needs: compose
+    if: contains(fromJSON(needs.compose.outputs.jobs), 'container')
     name: Backend container build
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -341,23 +372,18 @@ jobs:
     steps:
       - name: Verify required jobs passed
         env:
-          BACKEND_RESULT: ${{ needs.backend.result }}
-          FLUTTER_RESULT: ${{ needs.flutter.result }}
-          COMPOSE_RESULT: ${{ needs.compose.result }}
-          MIGRATIONS_RESULT: ${{ needs.migrations.result }}
-          CONTRACTS_RESULT: ${{ needs.contracts.result }}
-          SECURITY_RESULT: ${{ needs.security.result }}
-          FLUTTER_BUILD_RESULT: ${{ needs.flutter-build.result }}
-          CONTAINER_RESULT: ${{ needs.container.result }}
+          RESULTS: ${{ toJSON(needs) }}
+        shell: python
         run: |
-          printf 'backend=%s\nflutter=%s\ncompose=%s\nmigrations=%s\ncontracts=%s\nsecurity=%s\nflutter-build=%s\ncontainer=%s\n' \
-            "$BACKEND_RESULT" "$FLUTTER_RESULT" "$COMPOSE_RESULT" "$MIGRATIONS_RESULT" \
-            "$CONTRACTS_RESULT" "$SECURITY_RESULT" "$FLUTTER_BUILD_RESULT" "$CONTAINER_RESULT"
-          test "$BACKEND_RESULT" = "success"
-          test "$FLUTTER_RESULT" = "success"
-          test "$COMPOSE_RESULT" = "success"
-          test "$MIGRATIONS_RESULT" = "success"
-          test "$CONTRACTS_RESULT" = "success"
-          test "$SECURITY_RESULT" = "success"
-          test "$FLUTTER_BUILD_RESULT" = "success"
-          test "$CONTAINER_RESULT" = "success"
+          import json
+          import os
+
+          results = json.loads(os.environ["RESULTS"])
+          required = {"compose", "security"}
+          required.update(json.loads(results["compose"]["outputs"]["jobs"]))
+          if not required.issubset(results):
+              raise SystemExit(f"Missing checks: {required.difference(results)}")
+          for job, details in results.items():
+              expected = "success" if job in required else "skipped"
+              if details["result"] != expected:
+                  raise SystemExit(f"{job}: expected {expected}, got {details['result']}")

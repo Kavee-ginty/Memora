@@ -7,6 +7,7 @@ import '../design_system/components/app_header.dart';
 import '../design_system/tokens/colors.dart';
 import '../features/auth/application/session_controller.dart';
 import '../features/auth/domain/app_session_state.dart';
+import '../features/auth/domain/bootstrap_state.dart';
 import '../features/auth/domain/route_access.dart';
 import '../features/auth/presentation/account_recovery_screen.dart';
 import '../features/auth/presentation/create_account_screen.dart';
@@ -18,10 +19,22 @@ import '../features/common/presentation/authorized_placeholder_screen.dart';
 import '../features/common/presentation/feature_unavailable_screen.dart';
 import '../features/consent/presentation/consent_review_screen.dart';
 import '../features/home/presentation/home_screen.dart';
+import '../features/ingestion/presentation/add_material_screen.dart';
+import '../features/ingestion/presentation/material_status_screen.dart';
+import '../features/ingestion/presentation/path_preview_screen.dart';
+import '../features/ingestion/presentation/verify_concepts_screen.dart';
 import '../features/learning/presentation/learning_path_screen.dart';
+import '../features/privacy/presentation/privacy_delete_screen.dart';
+import '../features/privacy/presentation/privacy_deletion_status_screen.dart';
+import '../features/privacy/presentation/privacy_export_screen.dart';
+import '../features/privacy/presentation/privacy_overview_screen.dart';
+import '../features/privacy/presentation/privacy_reauth_screen.dart';
 import '../features/profile/presentation/profile_entry_screen.dart';
+import '../features/profile/application/profile_controller.dart';
+import '../features/profile/presentation/profile_settings_screen.dart';
 import '../features/progress/presentation/progress_entry_screen.dart';
 import '../features/quiz/presentation/quiz_screen.dart';
+import '../features/mission/presentation/mission_screen.dart';
 import 'app_routes.dart';
 import 'root_shell.dart';
 import 'route_guard.dart';
@@ -160,6 +173,53 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             _buildPage(context, state, const ConsentReviewScreen()),
       ),
 
+      // Privacy destinations (outside the root shell so a deletion-pending
+      // account can reach only the authoritative deletion status route).
+      GoRoute(
+        path: AppRoutes.privacy,
+        name: 'privacy',
+        pageBuilder: (context, state) =>
+            _buildPage(context, state, const PrivacyOverviewScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.privacyReauth,
+        name: 'privacyReauth',
+        pageBuilder: (context, state) =>
+            _buildPage(context, state, const PrivacyReauthScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.privacyExport,
+        name: 'privacyExport',
+        pageBuilder: (context, state) =>
+            _buildPage(context, state, const PrivacyExportScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.privacyExportStatus,
+        name: 'privacyExportStatus',
+        pageBuilder: (context, state) => _buildPage(
+          context,
+          state,
+          PrivacyExportScreen(requestId: state.pathParameters['requestId']),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.privacyDelete,
+        name: 'privacyDelete',
+        pageBuilder: (context, state) =>
+            _buildPage(context, state, const PrivacyDeleteScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.privacyDeletionStatus,
+        name: 'privacyDeletionStatus',
+        pageBuilder: (context, state) => _buildPage(
+          context,
+          state,
+          PrivacyDeletionStatusScreen(
+            requestId: state.pathParameters['requestId']!,
+          ),
+        ),
+      ),
+
       // Generic not-found destination for malformed or wrong-owner resources
       GoRoute(
         path: AppRoutes.notFound,
@@ -170,37 +230,81 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       // Canonical authenticated detail routes owned by later feature tasks
       GoRoute(
-        path: AppRoutes.learningDetail,
-        name: 'learningDetail',
+        path: AppRoutes.materialStatus,
+        name: 'materialStatus',
         pageBuilder: (context, state) => _buildPage(
           context,
           state,
-          const AuthorizedPlaceholderScreen(
-            title: 'Learning path',
-            message:
-                'This subject is authorized for your account. The full learning '
-                'path is owned by a later milestone.',
-            backLabel: 'Back to Learning',
-            backPath: AppRoutes.learning,
-          ),
+          MaterialStatusScreen(updateId: state.pathParameters['updateId']),
         ),
       ),
       GoRoute(
-        path: AppRoutes.missionPreview,
-        name: 'missionPreview',
+        path: AppRoutes.verifyConcepts,
+        name: 'verifyConcepts',
         pageBuilder: (context, state) => _buildPage(
           context,
           state,
-          const AuthorizedPlaceholderScreen(
-            title: 'Mission preview',
-            message:
-                'This mission is authorized for your account. The full preview '
-                'and start flow are owned by a later milestone.',
-            backLabel: 'Back to Home',
-            backPath: AppRoutes.home,
-          ),
+          VerifyConceptsScreen(updateId: state.pathParameters['updateId']),
         ),
       ),
+      GoRoute(
+        path: AppRoutes.pathPreview,
+        name: 'pathPreview',
+        pageBuilder: (context, state) => _buildPage(
+          context,
+          state,
+          PathPreviewScreen(updateId: state.pathParameters['updateId']),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.addMaterial,
+        name: 'addMaterial',
+        pageBuilder: (context, state) => _buildPage(
+          context,
+          state,
+          AddMaterialScreen(subjectId: state.pathParameters['subjectId']),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.learningDetail,
+        name: 'learningDetail',
+        pageBuilder: (context, state) {
+          final subjectId = state.pathParameters['subjectId'] ?? '';
+          return _buildPage(
+            context,
+            state,
+            AuthorizedPlaceholderScreen(
+              title: 'Learning path',
+              message:
+                  'This subject is authorized for your account. The full '
+                  'learning path is owned by a later milestone.',
+              actionLabel: 'Add material',
+              onAction: () =>
+                  context.push(AppRoutes.addMaterialPath(subjectId)),
+              backLabel: 'Back to Learning',
+              backPath: AppRoutes.learning,
+            ),
+          );
+        },
+      ),
+      for (final route in const {
+        'missionPreview': AppRoutes.missionPreview,
+        'mission': AppRoutes.missionItem,
+        'missionFeedback': AppRoutes.missionFeedback,
+        'explanation': AppRoutes.missionExplanation,
+        'missionResults': AppRoutes.missionResults,
+      }.entries)
+        GoRoute(
+          path: route.value,
+          name: route.key,
+          pageBuilder: (context, state) => NoTransitionPage<void>(
+            key: ValueKey('mission-${state.pathParameters['missionId']}'),
+            child: MissionScreen(
+              path: state.uri.path,
+              itemId: state.pathParameters['itemId'],
+            ),
+          ),
+        ),
 
       // Future/Placeholder Features
       GoRoute(
@@ -234,15 +338,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: AppRoutes.learning,
                 name: 'learning',
-                pageBuilder: (context, state) => _buildPage(
-                  context,
-                  state,
-                  Scaffold(
-                    backgroundColor: MemoraColors.surfaceSoft,
-                    appBar: const MemoraHeader.root(title: 'Learning'),
-                    body: const LearningPathScreen(),
-                  ),
-                ),
+                pageBuilder: (context, state) {
+                  final subject = _activeSubjectOf(
+                    ref.read(sessionControllerProvider).bootstrapData,
+                  );
+                  return _buildPage(
+                    context,
+                    state,
+                    Scaffold(
+                      backgroundColor: MemoraColors.surfaceSoft,
+                      appBar: const MemoraHeader.root(title: 'Learning'),
+                      body: LearningPathScreen(
+                        onAddMaterial: subject == null
+                            ? null
+                            : () => context.push(
+                                AppRoutes.addMaterialPath(subject.id),
+                              ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -263,6 +378,41 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 name: 'profile',
                 pageBuilder: (context, state) =>
                     _buildPage(context, state, const ProfileEntryScreen()),
+                routes: [
+                  GoRoute(
+                    path: 'edit',
+                    pageBuilder: (_, state) =>
+                        _profileSettingsPage(state, SettingsSection.profile),
+                  ),
+                  GoRoute(
+                    path: 'notifications',
+                    pageBuilder: (_, state) => _profileSettingsPage(
+                      state,
+                      SettingsSection.notifications,
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'accessibility',
+                    pageBuilder: (_, state) => _profileSettingsPage(
+                      state,
+                      SettingsSection.accessibility,
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'support',
+                    pageBuilder: (context, state) => _buildPage(
+                      context,
+                      state,
+                      const FeatureUnavailableScreen(
+                        featureName: 'Support',
+                        message:
+                            'Memora support contact details are being finalized. '
+                            'Keep any request ID shown with an error so support can '
+                            'trace it when the pilot support channel opens.',
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -287,6 +437,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   );
 });
 
+// Keep settings pages mounted while a reduced-motion draft changes MediaQuery.
+Page<void> _profileSettingsPage(GoRouterState state, SettingsSection section) =>
+    NoTransitionPage<void>(
+      key: state.pageKey,
+      child: ProfileSettingsScreen(section),
+    );
+
 /// Builds an immediate page when the platform requests reduced motion and a
 /// standard platform transition otherwise.
 ///
@@ -307,6 +464,17 @@ Page<void> buildRoutePage({
 
 Page<void> _buildPage(BuildContext context, GoRouterState state, Widget child) {
   return buildRoutePage(context: context, key: state.pageKey, child: child);
+}
+
+/// Prefers the account's active subject, otherwise the first authorized one.
+SubjectSummaryDomain? _activeSubjectOf(BootstrapData? data) {
+  final subjects = data?.subjects ?? const <SubjectSummaryDomain>[];
+  if (subjects.isEmpty) return null;
+  final activeId = data?.profileSummary.activeSubjectId;
+  for (final subject in subjects) {
+    if (subject.id == activeId) return subject;
+  }
+  return subjects.first;
 }
 
 /// Default global router reference maintained for backwards compatibility.
