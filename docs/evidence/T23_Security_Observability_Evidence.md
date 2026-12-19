@@ -46,12 +46,12 @@ supplement the original CI run. The status remains In Progress pending review an
 
 | Gate | Reproducible evidence |
 | --- | --- |
-| API §§18–19, TRD §14 | `test_security_rate_limit_and_uploads.py` exercises matched operation categories, independent validated identities and 429 headers. `test_api_journey.py` verifies the normal multi-user journey. |
-| TRD §§14,16, Schema §§13,16–17 | `test_security_resilience_and_audit.py` covers nested metadata rejection, persisted redaction and disabled dispatch. `test_migrations.py` covers reservation and settlement replay, role checks and migration reversal on empty history. |
+| API Â§Â§18â€“19, TRD Â§14 | `test_security_rate_limit_and_uploads.py` exercises matched operation categories, independent validated identities and 429 headers. `test_api_journey.py` verifies the normal multi-user journey. |
+| TRD Â§Â§14,16, Schema Â§Â§13,16â€“17 | `test_security_resilience_and_audit.py` covers nested metadata rejection, persisted redaction and disabled dispatch. `test_migrations.py` covers reservation and settlement replay, role checks and migration reversal on empty history. |
 | Upload boundaries | `test_t23_screen.py` exercises a simulated ClamAV stream, malformed inputs, timeout and unavailable scanner. Linux requires the real socket described in the runbook. |
-| TRD §17 | `test_t23_export.py` scrapes loopback metrics, receives an OTLP JSON span at a test HTTP receiver and checks UUID correlation and redaction. Database aggregate sampling has a synthetic result test and a real PostgreSQL query check. |
+| TRD Â§17 | `test_t23_export.py` scrapes loopback metrics, receives an OTLP JSON span at a test HTTP receiver and checks UUID correlation and redaction. Database aggregate sampling has a synthetic result test and a real PostgreSQL query check. |
 | Failure handling | `test_t23_outages.py` injects SQLAlchemy disconnect and pool timeout errors through ASGI, checks 503 retry metadata and recovery. `test_privacy_db_contracts.py` covers worker retry and reconciliation. |
-| TRD §18 | Public routes and generated client stayed unchanged. Apply `20261219_0016` before enabling model-backed extraction. See runbook §5 for process and monitoring configuration. |
+| TRD Â§18 | Public routes and generated client stayed unchanged. Apply `20261219_0016` before enabling model-backed extraction. See runbook Â§5 for process and monitoring configuration. |
 
 ### Local commands
 
@@ -77,11 +77,28 @@ to the designated test database, ran from `backend`:
 
 The temporary container was stopped and automatically removed.
 
-### Outstanding operational review
+## 5. Live local verification on 2026-12-19
 
-Attach a live ClamAV result, populated dashboard, collector trace, alert receiver and
-resolution evidence, deployment-specific quota verification and named runbook review.
-Verify the actual scanner and monitoring deployment before enabling staging traffic.
-Recheck policy and reviewer audit coverage when privileged workflows are available.
-Record the new CI run and security scan results after publication. No independent
-security sign-off or release approval is claimed here.
+Tested PR head `90fc9c8` on a fresh, temporary Docker stack with synthetic inputs.
+[All nine CI checks passed](https://github.com/Kavee-ginty/Memora/actions/runs/50457017480),
+including the [dependency and secret scan job](https://github.com/Kavee-ginty/Memora/actions/runs/50457017480/job/155687765962).
+The [test fixtures](../../infra/observability/verification/README.md) describe the setup.
+The test containers, database, network and scanner socket volume were removed.
+
+| Check | Observation |
+| --- | --- |
+| Upload validation | ClamAV 1.5.5 with packaged database 28210 accepted a clean synthetic PNG. The otherwise equivalent PNG with a harmless custom test signature returned validation error 422. The live daemon logged `MemoraSynthetic.UNOFFICIAL FOUND`. This checks scanner integration, not detection rates or staging signature freshness. |
+| Scraping and dashboard | Prometheus 3.5.0 reported both API and worker up. Grafana 12.1.1 returned series for 12 of 14 queries. The test generated no model calls or learner attempts, so AI and learning charts remained empty. |
+| Correlation | Jaeger 1.68.0 returned two HTTP spans and one ingestion worker span under synthetic trace `3fc4d8bec38b4219a0819f11d80fbf02`. The harness supplied the same UUID to requests and an inserted job. This tests correlation and export, not automatic parent-child propagation. |
+| Alert delivery | With the worker initially offline, Prometheus evaluated the committed two-minute rule. Alertmanager 0.28.1 delivered `MemoraTelemetryUnavailable` for `memora-worker` to the local webhook at 07:14:50 UTC. After worker startup the receiver recorded resolution at 07:15:20 UTC. |
+| Worker behavior | At sampling, 69 synthetic reconciliation jobs had succeeded. Four intentionally missing engagement outbox events dead-lettered. The general worker populated the queue-age chart. The ingestion-specific path only recorded state and attempts. |
+| IP limits | Each of two isolated replicas independently returned 90 HTTP 401s then one 429 with `X-RateLimit-Category: ip_unauthenticated` and `Retry-After: 60`. Combined allowance was 180 before throttling across both processes. No shared edge limiter was present. |
+
+[Grafana capture](T23_Grafana.png) Â· [Sanitized query and trace results](T23_Operations.json)
+
+### Open review items
+
+- Confirm deployment topology and demonstrate the intended overall quota through the real ingress. A multi-process deployment needs shared enforcement for a single aggregate limit.
+- Include ingestion queue age in the worker telemetry or document accepted coverage. Check privileged review and policy-change audit coverage against available workflows.
+- Confirm staging scanner freshness, collector and receiver routing before rollout. Local tests did not contact staging or production.
+- Record named runbook and security review with no unresolved critical/high findings. Publish this evidence, rerun required checks, obtain approval and merge. Then link the merge commit and recalculate T28 readiness under task-table Â§5.
