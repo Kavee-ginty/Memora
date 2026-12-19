@@ -1122,6 +1122,14 @@ def test_account_deletion_purges_delivery_rows(database: Engine) -> None:
     assert devices == 0
     assert user_status == "deleted"
 
+    # Finish the synthetic deletion so the restore test only sees its own
+    # incomplete record when it checks the global reconciliation count.
+    with database.begin() as connection:
+        connection.execute(
+            text("UPDATE users SET oidc_subject = :deleted WHERE id = :id"),
+            {"deleted": f"deleted:{user_id}", "id": user_id},
+        )
+
 
 def test_restore_reconciles_delivery_rows_without_other_learner_data(database: Engine) -> None:
     from memora.modules.privacy.repository import (

@@ -147,6 +147,14 @@ class QuestionReportRepository:
                     "(CAST(:before_at AS timestamptz), CAST(:before_id AS uuid))"
                 )
                 parameters.update({"before_at": before[0], "before_id": before[1]})
+                if not connection.scalar(
+                    text(
+                        "SELECT 1 FROM question_reports WHERE user_id=:user_id "
+                        "AND id=:before_id AND submitted_at=:before_at"
+                    ),
+                    parameters,
+                ):
+                    raise ApiError(400, "invalid_cursor", "Use a valid report cursor.")
             rows = (
                 connection.execute(
                     text(

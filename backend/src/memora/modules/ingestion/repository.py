@@ -99,6 +99,14 @@ class IngestionRepository:
                 cursor_time, cursor_id = _decode_cursor(cursor)
                 cursor_clause = "AND (updated_at, id) < (:cursor_time, :cursor_id)"
                 parameters.update({"cursor_time": cursor_time, "cursor_id": cursor_id})
+                if not connection.scalar(
+                    text("""
+                    SELECT 1 FROM learning_updates
+                    WHERE user_id=:user_id AND id=:cursor_id AND updated_at=:cursor_time
+                    """),
+                    parameters,
+                ):
+                    raise ApiError(400, "invalid_cursor", "Refresh the list and try again.")
             rows = (
                 connection.execute(
                     text(
@@ -135,6 +143,15 @@ class IngestionRepository:
                 cursor_time, cursor_id = _decode_cursor(cursor)
                 cursor_clause = "AND (created_at, id) > (:cursor_time, :cursor_id)"
                 parameters.update({"cursor_time": cursor_time, "cursor_id": cursor_id})
+                if not connection.scalar(
+                    text("""
+                    SELECT 1 FROM extraction_candidates
+                    WHERE user_id=:user_id AND id=:cursor_id AND created_at=:cursor_time
+                    AND learning_update_id=:update_id AND status <> 'expired'
+                    """),
+                    parameters,
+                ):
+                    raise ApiError(400, "invalid_cursor", "Refresh the list and try again.")
             rows = (
                 connection.execute(
                     text(
@@ -1434,7 +1451,10 @@ def _decode_cursor(cursor: str) -> tuple[datetime, UUID]:
         parsed = datetime.fromisoformat(value["t"])
         if parsed.tzinfo is None:
             raise ValueError("cursor must be UTC")
-        return parsed, UUID(value["id"])
+        identifier = UUID(str(value["id"]))
+        if _encode_cursor(parsed, identifier) != cursor:
+            raise ValueError("invalid cursor")
+        return parsed, identifier
     except (ValueError, KeyError, TypeError, binascii.Error, json.JSONDecodeError) as exc:
         raise ApiError(400, "invalid_cursor", "Refresh the list and try again.") from exc
 
