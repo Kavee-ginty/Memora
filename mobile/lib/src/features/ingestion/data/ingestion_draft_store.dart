@@ -112,6 +112,26 @@ class IngestionDraftStore {
     await _keyStore.delete(draftStorageKey(accountId));
   }
 
+  // All operation keys for one account share a single secure-storage record.
+  // Serialize the full read/modify/write across store instances in this isolate.
+  static final _pendingWrites = <String, Future<void>>{};
+
+  Future<T> _serializeOperations<T>(
+    String accountId,
+    Future<T> Function() action,
+  ) {
+    final previous = _pendingWrites[accountId] ?? Future<void>.value();
+    final result = previous.then((_) => action());
+    // Propagate failures to the caller while allowing later writes to proceed.
+    final tail = result.then<void>((_) {}, onError: (Object _) {});
+    _pendingWrites[accountId] = tail;
+    return result.whenComplete(() {
+      if (identical(_pendingWrites[accountId], tail)) {
+        _pendingWrites.remove(accountId);
+      }
+    });
+  }
+
   /// Returns the durable idempotency key for [operation] under [accountId].
   ///
   /// The first call generates and persists a canonical UUID. Every later call
@@ -120,7 +140,7 @@ class IngestionDraftStore {
   Future<String> operationKey({
     required String accountId,
     required String operation,
-  }) async {
+  }) => _serializeOperations(accountId, () async {
     _requireAccount(accountId);
     _requireOperation(operation);
 
@@ -133,13 +153,13 @@ class IngestionDraftStore {
     keys[operation] = generated;
     await _writeOperations(storageKey, keys);
     return generated;
-  }
+  });
 
   /// Clears one completed operation key.
   Future<void> clearOperationKey({
     required String accountId,
     required String operation,
-  }) async {
+  }) => _serializeOperations(accountId, () async {
     _requireAccount(accountId);
     _requireOperation(operation);
 
@@ -147,13 +167,14 @@ class IngestionDraftStore {
     final keys = await _readOperations(storageKey);
     if (keys.remove(operation) == null) return;
     await _writeOperations(storageKey, keys);
-  }
+  });
 
   /// Clears every operation key for [accountId].
-  Future<void> clearOperations(String accountId) async {
-    _requireAccount(accountId);
-    await _keyStore.delete(operationsStorageKey(accountId));
-  }
+  Future<void> clearOperations(String accountId) =>
+      _serializeOperations(accountId, () async {
+        _requireAccount(accountId);
+        await _keyStore.delete(operationsStorageKey(accountId));
+      });
 
   /// Reads the persisted, unsent verification decisions for [accountId],
   /// keyed by update id.
@@ -328,28 +349,26 @@ class IngestionDraftStore {
   /// [updateId] is null before the server has created the update. Keys and
   /// decisions for other updates (for example one still awaiting verification)
   /// are preserved; [clearAccount] remains the sign-out cleanup.
-  Future<void> clearSubmission({
-    required String accountId,
-    String? updateId,
-  }) async {
-    _requireAccount(accountId);
-    if (updateId != null) _requireUpdateId(updateId);
+  Future<void> clearSubmission({required String accountId, String? updateId}) =>
+      _serializeOperations(accountId, () async {
+        _requireAccount(accountId);
+        if (updateId != null) _requireUpdateId(updateId);
 
-    await _keyStore.delete(draftStorageKey(accountId));
-    if (updateId != null) {
-      await clearDecisionDrafts(accountId: accountId, updateId: updateId);
-    }
+        await _keyStore.delete(draftStorageKey(accountId));
+        if (updateId != null) {
+          await clearDecisionDrafts(accountId: accountId, updateId: updateId);
+        }
 
-    final storageKey = operationsStorageKey(accountId);
-    final keys = await _readOperations(storageKey);
-    final remaining = <String, String>{};
-    for (final entry in keys.entries) {
-      if (_belongsToSubmission(entry.key, updateId)) continue;
-      remaining[entry.key] = entry.value;
-    }
-    if (remaining.length == keys.length) return;
-    await _writeOperations(storageKey, remaining);
-  }
+        final storageKey = operationsStorageKey(accountId);
+        final keys = await _readOperations(storageKey);
+        final remaining = <String, String>{};
+        for (final entry in keys.entries) {
+          if (_belongsToSubmission(entry.key, updateId)) continue;
+          remaining[entry.key] = entry.value;
+        }
+        if (remaining.length == keys.length) return;
+        await _writeOperations(storageKey, remaining);
+      });
 
   bool _belongsToSubmission(String operation, String? updateId) {
     if (operation == 'create' || operation == 'create_operation') return true;
@@ -362,12 +381,13 @@ class IngestionDraftStore {
   ///
   /// Reserved for sign-out and account switches (D8). Discard and successful
   /// submission use [clearSubmission] so other updates keep their state.
-  Future<void> clearAccount(String accountId) async {
-    _requireAccount(accountId);
-    await _keyStore.delete(draftStorageKey(accountId));
-    await _keyStore.delete(operationsStorageKey(accountId));
-    await _keyStore.delete(decisionsStorageKey(accountId));
-  }
+  Future<void> clearAccount(String accountId) =>
+      _serializeOperations(accountId, () async {
+        _requireAccount(accountId);
+        await _keyStore.delete(draftStorageKey(accountId));
+        await _keyStore.delete(operationsStorageKey(accountId));
+        await _keyStore.delete(decisionsStorageKey(accountId));
+      });
 
   Future<Map<String, dynamic>?> _readRecord(String storageKey) async {
     final raw = await _keyStore.read(storageKey);

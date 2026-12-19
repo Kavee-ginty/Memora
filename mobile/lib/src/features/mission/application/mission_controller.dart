@@ -7,6 +7,7 @@ import 'package:memora_api_client/memora_api_client.dart';
 import '../../auth/application/session_controller.dart';
 import '../../auth/data/secure_auth_storage.dart';
 import '../../common/ids.dart';
+import '../data/mission_cache.dart';
 import '../data/mission_repository.dart';
 
 typedef MissionAccess = ({
@@ -32,6 +33,7 @@ class MissionState {
     this.results,
     this.busy = false,
     this.pending = false,
+    this.offline = false,
     this.finishing = false,
     this.message,
     this.paused = false,
@@ -45,7 +47,7 @@ class MissionState {
   final MissionItemResponse? item;
   final AttemptResult? feedback;
   final MissionCompletionResult? results;
-  final bool busy, pending, finishing, paused, reported;
+  final bool busy, offline, pending, finishing, paused, reported;
   final String? message;
   final Map<String, dynamic>? answer;
 
@@ -62,6 +64,7 @@ class MissionState {
     results: results,
     busy: busy,
     pending: pending ?? this.pending,
+    offline: offline,
     finishing: finishing,
     message: message,
     answer: answer ?? this.answer,
@@ -75,7 +78,73 @@ class MissionController extends StateNotifier<MissionState> {
   final MissionAccess access;
   final MissionRepository api;
   final AppLocalStorage storage;
+  late final _cache = MissionCache(storage, access.account, access.owner);
   String get id => access.id;
+
+  Map<String, dynamic> _decode(String raw) {
+    final record = jsonDecode(raw);
+    if (record is! Map<String, dynamic>) {
+      throw const FormatException('Invalid pending answer');
+    }
+    // T14 stored unversioned answers with offline_submission always false.
+    if ((record.containsKey('schema') &&
+            (record['schema'] != 1 || record['offline'] is! bool)) ||
+        (!record.containsKey('schema') && record.containsKey('offline')) ||
+        record['owner'] != access.owner ||
+        record['mission'] != id ||
+        record['operation'] is! String ||
+        record['item'] is! String ||
+        record['version'] is! String ||
+        record['time'] is! String ||
+        !record.containsKey('response') ||
+        (record['response'] != null &&
+            record['response'] is! Map<String, dynamic>)) {
+      throw const FormatException('Incompatible pending answer');
+    }
+    return record;
+  }
+
+  bool _disconnected(Object error) =>
+      error is DioException &&
+      {
+        DioExceptionType.connectionError,
+        DioExceptionType.connectionTimeout,
+        DioExceptionType.receiveTimeout,
+        DioExceptionType.sendTimeout,
+      }.contains(error.type);
+
+  Future<void> _restoreOffline(DioException error) async {
+    if (!_disconnected(error)) throw error;
+    final cached = await _cache.read(id, access.subject);
+    if (cached == null || !mounted) throw error;
+    final raw = await storage.readPendingMission(access.account);
+    if (!mounted) return;
+    final record = raw == null ? null : _decode(raw);
+    if (record != null &&
+        (record['item'] != cached.item.id ||
+            record['version'] != cached.item.question.questionVersionId)) {
+      throw const FormatException('Pending answer changed');
+    }
+    _retryPending = record;
+    _resumeRetry = record != null;
+    state = MissionState(
+      manifest: cached.manifest,
+      item: cached.item,
+      offline: true,
+      pending: record != null,
+      answer: record?['response'] as Map<String, dynamic>?,
+      message: record == null
+          ? null
+          : 'Answer pending sync. Reconnect to retry.',
+    );
+  }
+
+  Future<void> _acknowledge(String raw) async {
+    await _cache.clear();
+    await storage.replacePendingMission(access.account, raw, null);
+    _retryPending = null;
+  }
+
   Future<void> Function()? _retry;
   Future<void> retry() async {
     await _retry?.call();
@@ -90,6 +159,14 @@ class MissionController extends StateNotifier<MissionState> {
       if (mounted) _retry = null;
     } catch (error) {
       if (!mounted) return;
+      _resumeRetry = state.pending && _disconnected(error);
+      if (error is FormatException) {
+        state = const MissionState(
+          message:
+              'Saved answer unavailable. Reconnect to refresh your mission.',
+        );
+        return;
+      }
       final status = error is DioException ? error.response?.statusCode : null;
       if (status == 409 || status == 404 || status == 403 || status == 422) {
         _retry = () => load(resume: true);
@@ -99,13 +176,17 @@ class MissionController extends StateNotifier<MissionState> {
               ? 'Check your response and try again.'
               : 'Mission changed or unavailable. Refresh to continue.',
         );
-        if (status == 422 && _retryPending != null) {
+        if (status == 422 &&
+            _retryPending != null &&
+            error is DioException &&
+            error.requestOptions.method == 'POST') {
+          final rejected = jsonEncode(_retryPending);
           _retryPending = null;
           _retry = () async {
             if (mounted) state = state.withStatus();
           };
           await storage
-              .savePendingMission(access.account, null)
+              .replacePendingMission(access.account, rejected, null)
               .catchError((Object _) {});
         }
       } else {
@@ -124,91 +205,109 @@ class MissionController extends StateNotifier<MissionState> {
     }
   }
 
-  Future<void> load({bool resume = false, String? feedbackId}) =>
-      _run(() async {
-        final m = await api.getMission(id);
-        _validate(m);
-        if (!mounted) return;
-        final status = m.mission.status;
-        if (!{
-          MissionSummaryStatusEnum.planned,
-          MissionSummaryStatusEnum.started,
-          MissionSummaryStatusEnum.paused,
-          MissionSummaryStatusEnum.completed,
-          MissionSummaryStatusEnum.expired,
-          MissionSummaryStatusEnum.abandoned,
-        }.contains(status)) {
-          throw StateError('Unknown mission state');
-        }
-        if (status == MissionSummaryStatusEnum.completed) {
-          await _results();
-          return;
-        }
-        if (status == MissionSummaryStatusEnum.expired ||
-            status == MissionSummaryStatusEnum.abandoned) {
+  Future<void> load({
+    bool resume = false,
+    String? feedbackId,
+    bool reconcile = false,
+  }) => _run(() async {
+    final MissionManifest m;
+    try {
+      m = await api.getMission(id);
+    } on DioException catch (error) {
+      await _restoreOffline(error);
+      return;
+    }
+    _validate(m);
+    if (!mounted) return;
+    final status = m.mission.status;
+    if (!{
+      MissionSummaryStatusEnum.planned,
+      MissionSummaryStatusEnum.started,
+      MissionSummaryStatusEnum.paused,
+      MissionSummaryStatusEnum.completed,
+      MissionSummaryStatusEnum.expired,
+      MissionSummaryStatusEnum.abandoned,
+    }.contains(status)) {
+      throw StateError('Unknown mission state');
+    }
+    if (status != MissionSummaryStatusEnum.started) {
+      await _cache.clear();
+      if (!mounted) return;
+    }
+    if (status == MissionSummaryStatusEnum.completed) {
+      await _results();
+      return;
+    }
+    if (status == MissionSummaryStatusEnum.expired ||
+        status == MissionSummaryStatusEnum.abandoned) {
+      state = MissionState(
+        manifest: m,
+        message: 'This mission has ended. Return Home for today’s mission.',
+      );
+      return;
+    }
+    final saved = await storage.readPendingMission(access.account);
+    if (!mounted) return;
+    if (saved != null) {
+      final record = _decode(saved);
+      final item = await _item(record['item'] as String);
+      if (!mounted) return;
+      if (item.question.questionVersionId != record['version']) {
+        throw const FormatException('Question changed');
+      }
+      if (item.result != null) {
+        await _acknowledge(saved);
+        if (mounted) {
           state = MissionState(
             manifest: m,
-            message: 'This mission has ended. Return Home for today’s mission.',
+            item: item,
+            feedback: item.result,
+            answer: record['response'] as Map<String, dynamic>?,
           );
-          return;
         }
-        final saved = await storage.readPendingMission(access.account);
+        return;
+      }
+      if (m.mission.currentItemId == item.id &&
+          status == MissionSummaryStatusEnum.started) {
+        await _cache.save(m, item);
         if (!mounted) return;
-        if (saved != null) {
-          final record = jsonDecode(saved) as Map<String, dynamic>;
-          if (record['mission'] == id && record['owner'] == access.owner) {
-            final item = await _item(record['item'] as String);
-            if (!mounted) return;
-            if (item.result != null) {
-              await storage.savePendingMission(access.account, null);
-              if (mounted) {
-                state = MissionState(
-                  manifest: m,
-                  item: item,
-                  feedback: item.result,
-                  answer: record['response'] as Map<String, dynamic>?,
-                );
-              }
-              return;
-            }
-            if (m.mission.currentItemId == item.id &&
-                item.question.questionVersionId == record['version']) {
-              state = MissionState(
-                manifest: m,
-                item: item,
-                answer: record['response'] as Map<String, dynamic>?,
-                pending: true,
-                message: 'Answer pending sync. Reconnect to retry.',
-              );
-              _retryPending = record;
-              return;
-            }
-          }
+        _resumeRetry = true;
+        state = MissionState(
+          manifest: m,
+          item: item,
+          answer: record['response'] as Map<String, dynamic>?,
+          pending: true,
+          message: 'Answer pending sync. Reconnect to retry.',
+        );
+        _retryPending = record;
+        if (reconcile) {
+          state = state.withStatus(busy: true);
+          await _deliver(record);
         }
-        if (feedbackId != null &&
-            m.items.any(
-              (i) =>
-                  i.id == feedbackId &&
-                  (i.status.name == 'answered' || i.status.name == 'skipped'),
-            )) {
-          final item = await _item(feedbackId);
-          if (item.result != null) {
-            if (mounted) {
-              state = MissionState(
-                manifest: m,
-                item: item,
-                feedback: item.result,
-              );
-            }
-            return;
-          }
+        return;
+      }
+      throw const FormatException('Mission changed');
+    }
+    if (feedbackId != null &&
+        m.items.any(
+          (i) =>
+              i.id == feedbackId &&
+              (i.status.name == 'answered' || i.status.name == 'skipped'),
+        )) {
+      final item = await _item(feedbackId);
+      if (item.result != null) {
+        if (mounted) {
+          state = MissionState(manifest: m, item: item, feedback: item.result);
         }
-        if (resume && status == MissionSummaryStatusEnum.started) {
-          await _current(m);
-          return;
-        }
-        state = MissionState(manifest: m);
-      });
+        return;
+      }
+    }
+    if (resume && status == MissionSummaryStatusEnum.started) {
+      await _current(m);
+      return;
+    }
+    state = MissionState(manifest: m);
+  });
 
   Future<MissionItemResponse> _item(String itemId) async {
     final item = await api.getMissionItem(id, itemId);
@@ -240,6 +339,8 @@ class MissionController extends StateNotifier<MissionState> {
       return;
     }
     final item = await _item(pointer);
+    if (!mounted) return;
+    await _cache.save(m, item);
     if (mounted) {
       state = MissionState(manifest: m, item: item, feedback: item.result);
     }
@@ -255,6 +356,8 @@ class MissionController extends StateNotifier<MissionState> {
     }
     final item = state.item!;
     final record = <String, dynamic>{
+      'schema': 1,
+      'offline': state.offline,
       'mission': id,
       'owner': access.owner,
       'item': item.id,
@@ -268,15 +371,29 @@ class MissionController extends StateNotifier<MissionState> {
     await _send(record);
   }
 
+  // Only retry transport failures on foregrounding. Authorization, validation
+  // and rate-limit responses each require their own recovery.
+  bool _resumeRetry = false;
+  bool get canReconnect => _resumeRetry;
+  Future<void> reconnect() async {
+    if (!mounted || state.busy || !state.pending || !_resumeRetry) return;
+    _resumeRetry = false;
+    await load(resume: true, reconcile: true);
+  }
+
   Future<void> retryAnswer() async {
     if (state.pending && _retryPending != null) await _send(_retryPending!);
   }
 
-  Future<void> _send(Map<String, dynamic> record) => _run(() async {
+  Future<void> _send(Map<String, dynamic> record) =>
+      _run(() => _deliver(record));
+
+  Future<void> _deliver(Map<String, dynamic> record) async {
     final current = state;
     final key = record['operation'] as String;
     final itemId = record['item'] as String;
-    await storage.savePendingMission(access.account, jsonEncode(record));
+    final encoded = jsonEncode(record);
+    await storage.replacePendingMission(access.account, null, encoded);
     if (!mounted) return;
     final response = record['response'];
     final result = response == null
@@ -291,14 +408,13 @@ class MissionController extends StateNotifier<MissionState> {
                 'question_version_id': record['version'],
                 'answered_at': record['time'],
                 'response': response,
-                'offline_submission': false,
+                'offline_submission': record['offline'] ?? false,
               },
             )!,
           );
     if (!mounted) return;
-    await storage.savePendingMission(access.account, null);
+    await _acknowledge(encoded);
     if (!mounted) return;
-    _retryPending = null;
     state = MissionState(
       manifest: current.manifest,
       item: current.item,
@@ -306,7 +422,7 @@ class MissionController extends StateNotifier<MissionState> {
       answer: current.answer,
       reported: current.reported,
     );
-  });
+  }
 
   Future<void> next() {
     if (state.feedback == null || state.busy) return Future.value();
@@ -314,19 +430,32 @@ class MissionController extends StateNotifier<MissionState> {
     return load(resume: true);
   }
 
-  String? _completionKey;
+  // Completion is a single logical operation per mission. Its UUID remains
+  // stable after process death and the server scopes it by owner and endpoint.
   Future<void> _finish() async {
     if (!mounted) return;
     state = MissionState(manifest: state.manifest, busy: true, finishing: true);
-    final result = await api.completeMission(
-      id,
-      _completionKey ??= generateUuid(),
-    );
+    final result = await api.completeMission(id, id);
     _showResults(result);
   }
 
-  Future<void> _results() async =>
-      _showResults(await api.getMissionResults(id));
+  Future<void> _results() async {
+    final result = await api.getMissionResults(id);
+    if (!mounted || result.missionId != id) {
+      throw StateError('Results unavailable');
+    }
+    final raw = await storage.readPendingMission(access.account);
+    if (raw != null && mounted) {
+      final record = jsonDecode(raw);
+      if (record is Map &&
+          record['mission'] == id &&
+          record['owner'] == access.owner) {
+        await _acknowledge(raw);
+      }
+    }
+    _showResults(result);
+  }
+
   void _showResults(MissionCompletionResult result) {
     if (!mounted) return;
     if (result.missionId != id) throw StateError('Results unavailable');
@@ -340,6 +469,7 @@ class MissionController extends StateNotifier<MissionState> {
       if (m.id != id || m.status != MissionSummaryStatusEnum.paused) {
         throw StateError('Not paused');
       }
+      if (mounted) await _cache.clear();
       if (mounted) state = const MissionState(paused: true);
     });
   }

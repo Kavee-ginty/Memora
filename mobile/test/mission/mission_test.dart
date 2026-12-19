@@ -50,6 +50,8 @@ class Server {
       type = 'single_choice',
       outcome = 'recalled',
       current = itemId;
+  String expiry = time;
+  bool acknowledged = false;
   bool offline = false;
   bool diagram = false;
   bool noDue = false;
@@ -118,7 +120,7 @@ class Server {
     'protected_count': 0,
     'current_item_id': current,
     'due_reason': 'Review a memory from yesterday.',
-    'expires_at': time,
+    'expires_at': expiry,
     'version': 1,
   };
   Map<String, dynamic> reply(String path) {
@@ -213,7 +215,7 @@ class Server {
         'mission_id': missionId,
         'selection_reason_codes': <String>[],
         'due_reason': 'Due',
-        'result': null,
+        'result': acknowledged ? reply('/attempts') : null,
         if (diagram)
           'media_links': {
             'expires_in_seconds': 120,
@@ -649,6 +651,223 @@ void main() {
       expect(server.requests.last.path, endsWith('/results'));
     },
   );
+  test(
+    'offline restart restores only the active question, without media grants',
+    () async {
+      final server = Server()
+        ..expiry = '2099-01-01T00:00:00Z'
+        ..diagram = true;
+      final first = server.controller();
+      await first.start();
+      first.dispose();
+      server.offline = true;
+      final restored = server.controller();
+      await restored.load(resume: true);
+      expect(restored.state.item?.id, itemId);
+      expect(restored.state.item?.mediaLinks.orElse(null), isNull);
+      expect(restored.state.feedback, isNull);
+      await restored.submit(answer);
+      expect(restored.state.pending, isTrue);
+      restored.dispose();
+      final next = server.controller();
+      await next.load();
+      expect(next.state.pending, isTrue);
+      expect(next.state.answer, answer);
+      server.offline = false;
+      await next.retryAnswer();
+      expect(next.state.feedback?.outcome.name, 'recalled');
+      final attempts = server.requests
+          .where((r) => r.path.endsWith('/attempts'))
+          .toList();
+      expect(attempts, hasLength(2));
+      expect(attempts.first.data['offline_submission'], isTrue);
+      expect(attempts.last.data, attempts.first.data);
+      server.offline = true;
+      final after = server.controller();
+      await after.load();
+      expect(after.state.item, isNull);
+    },
+  );
+
+  test(
+    'cache rejects expired questions, revoked access and other owners',
+    () async {
+      final server = Server()..expiry = '2001-01-01T00:00:00Z';
+      await server.controller().start();
+      server.offline = true;
+      final expired = server.controller();
+      await expired.load();
+      expect(expired.state.item, isNull);
+      server.offline = false;
+      server.expiry = '2099-01-01T00:00:00Z';
+      await server.controller().start();
+      server.unauthorized = true;
+      final denied = server.controller();
+      await denied.load();
+      expect(denied.state.item, isNull);
+      server.unauthorized = false;
+      server.offline = true;
+      final other = MissionController(
+        (
+          id: missionId,
+          subject: subjectId,
+          account: access.account,
+          owner: 'different',
+        ),
+        server.repo,
+        server.storage,
+      );
+      await other.load();
+      expect(other.state.item, isNull);
+      await server.storage.clearAccountScopedData(userId: access.account);
+      final cleared = server.controller();
+      await cleared.load();
+      expect(cleared.state.item, isNull);
+    },
+  );
+
+  testWidgets(
+    'downloaded question explains offline sync at 320 px and 200% text',
+    (t) async {
+      final server = Server()..expiry = '2099-01-01T00:00:00Z';
+      final first = server.controller();
+      final started = first.start();
+      await t.pumpAndSettle();
+      await started;
+      first.dispose();
+      server.offline = true;
+      await open(t, server, width: 320, scale: 2);
+      expect(find.textContaining('Offline'), findsOneWidget);
+      expect(
+        t
+            .getSemantics(find.textContaining('Offline'))
+            .flagsCollection
+            .isLiveRegion,
+        isTrue,
+      );
+      await tap(t, 'Newton');
+      await tap(t, 'Check answer');
+      expect(find.textContaining('pending sync'), findsOneWidget);
+      expect(
+        t
+            .getSemantics(find.textContaining('pending sync'))
+            .flagsCollection
+            .isLiveRegion,
+        isTrue,
+      );
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  test(
+    'foreground resolves lost acknowledgement without a second POST',
+    () async {
+      final server = Server();
+      final flow = server.controller();
+      await flow.start();
+      server.offline = true;
+      await flow.submit(answer);
+      server.offline = false;
+      server.acknowledged = true;
+      await Future.wait([flow.reconnect(), flow.reconnect()]);
+      expect(flow.state.feedback?.outcome.name, 'recalled');
+      expect(
+        server.requests.where((r) => r.path.endsWith('/attempts')),
+        hasLength(1),
+      );
+      expect(await server.storage.readPendingMission(access.account), isNull);
+    },
+  );
+
+  test(
+    'reconnect replays once before fetching the server-selected repair',
+    () async {
+      final server = Server()..outcome = 'weak';
+      final flow = server.controller();
+      await flow.start();
+      server.offline = true;
+      await flow.submit(answer);
+      server.offline = false;
+      await Future.wait([flow.reconnect(), flow.reconnect()]);
+      expect(flow.state.feedback?.outcome.name, 'weak');
+      expect(flow.state.item?.id, itemId);
+      await flow.next();
+      expect(flow.state.item?.id, second);
+      final posts = server.requests
+          .where((r) => r.path.endsWith('/attempts'))
+          .toList();
+      expect(posts, hasLength(2));
+      expect(posts.first.data, posts.last.data);
+      expect(server.requests.last.path, endsWith('/items/$second'));
+    },
+  );
+
+  test('unversioned answers keep their original identity and body', () async {
+    final server = Server()..status = 'started';
+    final legacy = {
+      'mission': missionId,
+      'owner': access.owner,
+      'item': itemId,
+      'version': version,
+      'operation': second,
+      'time': time,
+      'response': answer,
+    };
+    await server.storage.savePendingMission(access.account, jsonEncode(legacy));
+    final flow = server.controller();
+    await flow.load();
+    expect(flow.state.pending, isTrue);
+    await flow.retryAnswer();
+    expect(server.requests.last.data['client_operation_id'], second);
+    expect(server.requests.last.data['offline_submission'], false);
+    expect(await server.storage.readPendingMission(access.account), isNull);
+  });
+
+  test('incompatible pending records are preserved without posting', () async {
+    final server = Server()..status = 'started';
+    final raw = jsonEncode({
+      'schema': 99,
+      'mission': missionId,
+      'owner': access.owner,
+    });
+    await server.storage.savePendingMission(access.account, raw);
+    final flow = server.controller();
+    await flow.load();
+    expect(flow.state.message, contains('Saved answer unavailable'));
+    expect(await server.storage.readPendingMission(access.account), raw);
+    expect(server.requests.where((r) => r.method == 'POST'), isEmpty);
+  });
+
+  testWidgets('foreground recovers automatically with a bounded retry budget', (
+    t,
+  ) async {
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final server = Server()..expiry = '2099-01-01T00:00:00Z';
+    await open(t, server);
+    await tap(t, 'Start mission');
+    await tap(t, 'Newton');
+    server.offline = true;
+    await tap(t, 'Check answer');
+    expect(find.textContaining('pending sync'), findsOneWidget);
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(find.textContaining('pending sync'), findsOneWidget);
+    server.offline = false;
+    await t.pump(const Duration(seconds: 7));
+    await t.pumpAndSettle();
+    expect(
+      t
+          .getSemantics(find.text('Memory protected'))
+          .flagsCollection
+          .isLiveRegion,
+      isTrue,
+    );
+    expect(find.text('Finish mission'), findsOneWidget);
+    expect(
+      server.requests.where((r) => r.path.endsWith('/attempts')),
+      hasLength(2),
+    );
+  });
   test('pending responses are removed when the account is cleared', () async {
     final server = Server();
     final flow = server.controller();

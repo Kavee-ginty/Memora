@@ -775,7 +775,8 @@ def test_pause_resume_skip_and_completion_recover_safely(database: Engine) -> No
     assert completed["protected_count"] == 0
 
 
-def test_concurrent_start_answer_and_completion_converge(database: Engine) -> None:
+@pytest.mark.parametrize("offline", [False, True], ids=["online", "offline-replay"])
+def test_concurrent_start_answer_and_completion_converge(database: Engine, offline: bool) -> None:
     subject = f"concurrent-{uuid4()}"
     user_id = create_user(database, subject)
     prepare_due_work(database, user_id)
@@ -808,7 +809,7 @@ def test_concurrent_start_answer_and_completion_converge(database: Engine) -> No
             client_operation_id=operation_id,
             request_hash="2" * 64,
             answered_at=NOW,
-            offline_submission=False,
+            offline_submission=offline,
             elapsed_ms=500,
             app_version="test",
             correlation_id=uuid4(),
@@ -819,7 +820,7 @@ def test_concurrent_start_answer_and_completion_converge(database: Engine) -> No
     assert all(answer["protected_count"] == 1 for answer in answers)
     assert repository.get_mission(auth(subject), planned["id"])["protected_count"] == 1
 
-    complete_key = f"complete-{uuid4()}"
+    complete_key = str(planned["id"]) if offline else f"complete-{uuid4()}"
     completions = run_concurrently(
         lambda: repository.complete(
             auth(subject),
@@ -839,6 +840,8 @@ def test_concurrent_start_answer_and_completion_converge(database: Engine) -> No
                 SELECT
                   (SELECT count(*) FROM attempts WHERE client_operation_id=:operation_id)
                     AS attempts,
+                  (SELECT is_offline_submission FROM attempts WHERE id=:attempt_id)
+                    AS offline,
                   (SELECT count(*) FROM outbox_events
                    WHERE event_type='mission.attempt_graded'
                      AND aggregate_id=:attempt_id) AS attempt_events,
@@ -856,6 +859,7 @@ def test_concurrent_start_answer_and_completion_converge(database: Engine) -> No
             .mappings()
             .one()
         )
+    assert counts["offline"] is offline
     assert (counts["attempts"], counts["attempt_events"], counts["completion_events"]) == (
         1,
         1,

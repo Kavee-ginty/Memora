@@ -217,11 +217,12 @@ Future<void> open(
   bool home = false,
   bool narrow = false,
   bool settle = true,
+  AppLocalStorage? persisted,
 }) async {
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = Size(narrow ? 320 : 402, 874);
   addTearDown(t.view.reset);
-  final storage = AppLocalStorage(InMemorySecureKeyStore());
+  final storage = persisted ?? AppLocalStorage(InMemorySecureKeyStore());
   await t.pumpWidget(
     ProviderScope(
       overrides: [
@@ -294,6 +295,26 @@ void main() {
       '/v1/home',
     ]);
   });
+  testWidgets(
+    'confirmed Home and seabed survive a restart and are cleared on sign-out',
+    (t) async {
+      final store = AppLocalStorage(InMemorySecureKeyStore());
+      await open(t, Fixture(), persisted: store);
+      expect(await store.readSnapshot(owner, 'seabed'), isNotNull);
+      await t.pumpWidget(const SizedBox.shrink());
+      final offline = Fixture()..offline = true;
+      await open(t, offline, home: true, persisted: store);
+      expect(find.text('2 of 5 completed'), findsOneWidget);
+      expect(find.textContaining('Last synced'), findsOneWidget);
+      await t.pumpWidget(const SizedBox.shrink());
+      await open(t, offline, persisted: store);
+      expect(find.textContaining('Last synced'), findsWidgets);
+      expect(await store.readSnapshot('other', 'home'), isNull);
+      await store.clearAccountScopedData(userId: owner);
+      expect(await store.readSnapshot(owner, 'home'), isNull);
+      expect(await store.readSnapshot(owner, 'seabed'), isNull);
+    },
+  );
   testWidgets(
     'pending work and a failed Home refresh keep the last confirmed counts',
     (t) async {
