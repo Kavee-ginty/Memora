@@ -60,3 +60,19 @@ MemoraSynthetic:0:*:4d454d4f52415f5432335f53594e5448455449435f464c4147
   60 seconds. Compare response counts and retry headers across the processes.
   This measures application counters without a gateway.
 - Stop and remove the temporary test containers, network and socket volume.
+
+## Follow-up checks
+
+- Run two API containers under the same Docker DNS alias `api` and place
+  `infra/development/replica-ingress.conf` in the Nginx configuration directory.
+  Send a burst of privacy export and profile requests through port 8080 from
+  one client. Verify that 429 responses use the ingress retry and category
+  headers, and that backend logs show admitted requests on both replicas.
+  Rotate the client-supplied forwarding header to check that it cannot split
+  the socket IP bucket. The development configuration separately trusts only
+  the Caddy address for client IP forwarding.
+- Run `dashboard_traffic.py` with monitoring enabled on port 9466 and add this
+  temporary scrape target to Prometheus. The AI data is deterministic extraction.
+  The learning data consists of synthetic calls to the telemetry recorder
+  for verified and generated source classes. No model credentials are needed.
+  Confirm both queries return series through Grafana.

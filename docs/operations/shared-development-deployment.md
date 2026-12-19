@@ -7,7 +7,7 @@ Auth. Only synthetic or explicitly approved de-identified data is permitted.
 
 ## Runtime layout
 
-- The API runs as `memora-backend:<commit-sha>` and binds to `127.0.0.1:8001` on the VPS.
+- The API runs as `memora-backend:<commit-sha>` on the private backend network. Caddy forwards through a single Nginx ingress with shared per-IP and operation quotas. API replicas have no host port.
 - Caddy is the only public container and terminates HTTPS on ports 80 and 443.
 - The deployment lives in `/home/kaveesha/Memora` under the Compose project
   `memora-development`.

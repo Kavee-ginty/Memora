@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from typing import Any
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from sqlalchemy import Connection, text
 
+from memora.core.config import Settings
 from memora.core.logging import REDACTED, current_log_context, redact_text
+from memora.db.runtime import database_engine
 
 _ALLOWED_ACTOR_TYPES = frozenset({"user", "system", "admin", "reviewer"})
 _ALLOWED_OUTCOMES = frozenset({"succeeded", "failed", "denied", "cancelled"})
@@ -20,7 +22,7 @@ def safe_code(value: Any) -> str:
 
     if isinstance(value, UUID):
         return str(value)
-    if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_.:-]{1,100}", value):
+    if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_./:-]{1,100}", value):
         return redact_text(value)
     return REDACTED
 
@@ -119,3 +121,44 @@ def record_audit_event(
             "safe_metadata": json.dumps(cleaned_metadata),
         },
     )
+
+
+def audit_policy_activation(settings: Settings, service: str) -> None:
+    """Snapshot versions at each deployed startup, including rollbacks."""
+    from memora.core.telemetry import record_security_event
+    from memora.modules.engagement.constants import (
+        REEF_POLICY_VERSION,
+        STREAK_POLICY_VERSION,
+        XP_POLICY_VERSION,
+    )
+    from memora.modules.memory.engine.config import POLICY_VERSION
+    from memora.modules.missions.constants import MISSION_POLICY_VERSION
+
+    role = {"api": "memora_api", "worker": "memora_worker"}[service]
+    if not settings.database_url:
+        raise RuntimeError("Policy audit requires PostgreSQL")
+    versions = {
+        "memory": POLICY_VERSION,
+        "mission": MISSION_POLICY_VERSION,
+        "reef": REEF_POLICY_VERSION,
+        "streak": STREAK_POLICY_VERSION,
+        "xp": XP_POLICY_VERSION,
+        **settings.consent_policy_versions,
+    }
+    activation = uuid4()
+    with database_engine(settings.database_url).begin() as conn:
+        conn.execute(text(f"SET LOCAL ROLE {role}"))
+        for policy, version in versions.items():
+            record_audit_event(
+                conn,
+                actor_type="system",
+                actor_id=service,
+                action="policy.activated",
+                resource_type="policy",
+                resource_id=uuid5(NAMESPACE_URL, "memora/policy/" + policy),
+                authorization_context={"role": role},
+                request_id=activation,
+                correlation_id=activation,
+                safe_metadata={"policy_id": policy, "policy_version": version},
+            )
+    record_security_event(event_type="policy_activated", outcome="succeeded", route_class=service)

@@ -5,8 +5,7 @@ services:
     init: true
     env_file:
       - ${MEMORA_ENV_FILE:?Set MEMORA_ENV_FILE}
-    ports:
-      - "127.0.0.1:8001:8000"
+    command: ["uvicorn", "memora.main:app", "--host", "0.0.0.0", "--port", "8000", "--forwarded-allow-ips", "172.30.24.2"]
     healthcheck:
       test:
         - CMD
@@ -25,14 +24,25 @@ services:
     cap_drop:
       - ALL
     networks:
-      - memora_private
+      - memora_backend
+
+  ingress:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    volumes:
+      - ./replica-ingress.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./ingress-client-ip.conf:/etc/nginx/conf.d/client-ip.conf:ro
+    networks:
+      memora_backend:
+        ipv4_address: 172.30.24.2
+      memora_ingress:
 
   caddy:
     image: caddy:2.10.2-alpine
     restart: unless-stopped
     depends_on:
-      api:
-        condition: service_healthy
+      ingress:
+        condition: service_started
     environment:
       MEMORA_DEV_DOMAIN: ${MEMORA_DEV_DOMAIN:?Set MEMORA_DEV_DOMAIN}
     ports:
@@ -50,11 +60,20 @@ services:
     cap_add:
       - NET_BIND_SERVICE
     networks:
-      - memora_private
+      memora_ingress:
+        ipv4_address: 172.30.23.2
 
 networks:
-  memora_private:
+  memora_backend:
     driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.24.0/24
+  memora_ingress:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.23.0/28
 
 volumes:
   caddy_data:

@@ -23,7 +23,7 @@ def verify():
         row["labels"]["job"]: row["health"]
         for row in get(9090, "/api/v1/targets")["data"]["activeTargets"]
     }
-    assert targets == {"memora-api": "up", "memora-worker": "up"}
+    assert targets["memora-api"] == targets["memora-worker"] == "up"
     assert all(
         counts[panel["title"]]
         for panel in dashboard["panels"]

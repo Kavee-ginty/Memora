@@ -79,5 +79,9 @@ answers, tokens, signed URLs, or database passwords during incident triage.
    topology. Confirm actual replication health with the database operator.
 5. Record a redacted dashboard capture, alert timestamps, a synthetic trace ID,
    reviewer and decision in the evidence file. Never attach raw request or job payloads.
-   The sliding-window limiter is process-local. For replicas, configure shared edge
-   admission limits and verify the aggregate allowance before rollout.
+   The shared development Compose topology sends API traffic through one
+   Nginx ingress before load balancing. Its shared zones enforce per-IP and
+   operation limits across replicas. Only the Caddy address may forward the
+   client IP. The API still enforces validated-principal quotas in each process.
+   If a deployment uses multiple ingress instances or needs a shared principal
+   quota across different client IPs, verify a shared enforcement layer before rollout.

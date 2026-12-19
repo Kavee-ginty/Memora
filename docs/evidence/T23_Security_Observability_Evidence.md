@@ -102,3 +102,48 @@ The test containers, database, network and scanner socket volume were removed.
 - Include ingestion queue age in the worker telemetry or document accepted coverage. Check privileged review and policy-change audit coverage against available workflows.
 - Confirm staging scanner freshness, collector and receiver routing before rollout. Local tests did not contact staging or production.
 - Record named runbook and security review with no unresolved critical/high findings. Publish this evidence, rerun required checks, obtain approval and merge. Then link the merge commit and recalculate T28 readiness under task-table §5.
+
+## 6. T23 technical follow-up
+
+- **Replica ingress.** An isolated Nginx ingress fronted two backend replicas.
+  The privacy burst produced eight HTTP 401 responses followed by an ingress 429.
+  The profile burst produced 83 HTTP 401s and 13 ingress 429s. Backend completion
+  logs counted 46 and 45 admitted requests across the two replicas. The harness
+  varied the untrusted forwarding header on every request. The responses retained
+  the shared 429 envelope and retry header.
+- **Ingestion timing.** The database computes seconds since a job became ready
+  when the ingestion worker claims it. The worker exposed a queue-age histogram
+  with 16 reconciliation observations at the time of sampling. The PostgreSQL
+  ingestion regression also checks the extraction job histogram.
+- **Grafana.** The follow-up scrape returned one AI series from deterministic
+  extraction and two synthetic learning outcome series. The trace-drop panel
+  had no series in the sampled window. See [sanitized query and trace results](T23_Operations_Followup.json).
+- **Review and policy audits.** Migration `20261220_0017` records review
+  transitions on existing question, curriculum, report and human-grading surfaces.
+  Each event stores its database principal, optional reviewer attribution and
+  safe transition fields. The import regression checks replay behavior and
+  persisted metadata. API and workers in staging and production record settings
+  and code policy versions at startup through existing insert permissions.
+  PostgreSQL tests verify consecutive policy activations and migration traversal.
+  Apply migrations before startup because policy audit writes are required there.
+- The ingress supplies aggregate IP and operation quotas on one ingress
+  instance. Validated principal quotas still have per-process state. A deployment
+  requiring a single principal quota across client IPs or multiple ingress nodes
+  needs enforcement in a shared quota service or a separately reviewed grant.
+- The outstanding review is to verify the selected staging topology and live
+  service configuration, record named runbook and security approval, then merge
+  and update the task table. The local run used disposable synthetic resources.
+
+
+### Follow-up verification commands
+
+- On the disposable PostgreSQL 16/pgvector database, `python -m alembic upgrade head`,
+  `python -m pytest tests/test_migrations.py` (15 passed) and
+  `python -m pytest tests --ignore=tests/test_migrations.py` (838 passed, seven
+  skips for absent local Physics PDFs) from `backend`.
+- `flutter test --reporter expanded` from `mobile` passed all 768 tests.
+- `python -m ruff check backend infra/observability/verification` and
+  `python -m ruff format --check backend infra/observability/verification` passed.
+- `python tools/contracts/generate_contracts.py --check` passed.
+- Both Docker Compose configurations, the backend image build, `nginx -t`,
+  `promtool test rules alerts.test.yml`, and the two CI-plan unit tests passed.

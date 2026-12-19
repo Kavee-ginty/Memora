@@ -468,6 +468,20 @@ def test_import_is_idempotent_and_versions_are_immutable(database: Engine) -> No
     assert first["version_no"] == 1
     assert replay["created"] is False
     assert replay["question_version_id"] == first["question_version_id"]
+    with database.connect() as conn:
+        row = conn.execute(
+            text("""
+            SELECT actor_id,safe_metadata,correlation_id,authorization_context FROM audit_events
+            WHERE action='review.recorded' AND resource_type='questions'
+            AND resource_id=(SELECT id FROM questions WHERE question_code=:code)
+            AND safe_metadata->>'state'='approved'
+        """),
+            {"code": question_code},
+        ).one()
+        assert row.actor_id == conn.scalar(text("SELECT session_user"))
+        assert row.authorization_context["attributed_reviewer"] == str(REVIEWER_ID)
+        assert row.correlation_id
+        assert set(row.safe_metadata) == {"schema_version", "state", "operation"}
 
     second = import_question(
         database,
@@ -1065,6 +1079,20 @@ def test_import_replay_survives_database_numeric_rounding(database: Engine) -> N
     assert first["created"] is True
     assert replay["created"] is False
     assert replay["question_version_id"] == first["question_version_id"]
+    with database.connect() as conn:
+        row = conn.execute(
+            text("""
+            SELECT actor_id,safe_metadata,correlation_id,authorization_context FROM audit_events
+            WHERE action='review.recorded' AND resource_type='questions'
+            AND resource_id=(SELECT id FROM questions WHERE question_code=:code)
+            AND safe_metadata->>'state'='approved'
+        """),
+            {"code": question_code},
+        ).one()
+        assert row.actor_id == conn.scalar(text("SELECT session_user"))
+        assert row.authorization_context["attributed_reviewer"] == str(REVIEWER_ID)
+        assert row.correlation_id
+        assert set(row.safe_metadata) == {"schema_version", "state", "operation"}
     assert replay["version_no"] == 1
 
     with database.connect() as connection:

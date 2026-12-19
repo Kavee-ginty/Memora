@@ -1204,3 +1204,32 @@ def test_t23_aggregate_database_signals(migration_database_url: str):
         sample_postgres(conn)
         assert "memora_db_waiting_locks " in REGISTRY.render_prometheus_text()
     engine.dispose()
+
+
+def test_policy_changes_are_audited(migration_database_url: str):
+    from memora.core.audit import audit_policy_activation
+    from memora.core.config import Settings
+
+    command.upgrade(alembic_config(migration_database_url), "head")
+    versions = [uuid4().hex, uuid4().hex]
+    for version in versions:
+        audit_policy_activation(
+            Settings(
+                _env_file=None, database_url=migration_database_url, consent_privacy_version=version
+            ),
+            "api",
+        )
+    engine = create_test_engine(migration_database_url)
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text("""
+            SELECT resource_id,correlation_id FROM audit_events
+            WHERE action='policy.activated' AND safe_metadata->>'policy_id'='privacy'
+            AND safe_metadata->>'policy_version' IN (:before,:after)
+        """),
+            {"before": versions[0], "after": versions[1]},
+        ).all()
+        assert len(rows) == 2
+        assert rows[0].resource_id == rows[1].resource_id
+        assert rows[0].correlation_id != rows[1].correlation_id
+    engine.dispose()

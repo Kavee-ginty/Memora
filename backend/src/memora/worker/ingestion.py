@@ -84,7 +84,12 @@ class IngestionWorker:
             ),
             telemetry_span("worker.ingestion_job", job_type=job_type, attempt=attempt),
         ):
-            record_job_event(job_type=job_type, state="leased", attempt=attempt)
+            record_job_event(
+                job_type=job_type,
+                state="leased",
+                attempt=attempt,
+                queue_age_seconds=float(job["queue_age_seconds"]),
+            )
             try:
                 if job_type == JOB_EXTRACT:
                     self._handle_extract(job)
@@ -134,7 +139,9 @@ class IngestionWorker:
                         WHERE background_jobs.id = next_job.id
                         RETURNING background_jobs.id, job_type, owner_user_id,
                                   resource_type, resource_id, attempt_count,
-                                  max_attempts, payload
+                                  max_attempts, payload,
+                                  GREATEST(0, EXTRACT(EPOCH FROM now() - available_at))
+                                      AS queue_age_seconds
                         """),
                     {
                         "owner": self.worker_id,

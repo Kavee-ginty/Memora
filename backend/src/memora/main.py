@@ -33,6 +33,10 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     configure_logging(settings.log_level, force=False)
     from memora.core.export import monitoring
 
+    if settings.environment in {"staging", "production"}:
+        from memora.core.audit import audit_policy_activation
+
+        audit_policy_activation(settings, "api")
     with monitoring("api"):
         yield
 

@@ -348,6 +348,10 @@ def main() -> None:
     ingestion_worker = build_worker(settings)
     from memora.core.export import monitoring
 
+    if settings.environment in {"staging", "production"}:
+        from memora.core.audit import audit_policy_activation
+
+        audit_policy_activation(settings, "worker")
     with monitoring("worker"):
         run_worker(
             ingestion_worker.engine,
