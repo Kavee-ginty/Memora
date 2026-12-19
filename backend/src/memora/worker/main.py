@@ -346,10 +346,13 @@ def main() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
     ingestion_worker = build_worker(settings)
-    run_worker(
-        ingestion_worker.engine,
-        cycle_callback=ingestion_worker.run_once,
-    )
+    from memora.core.export import monitoring
+
+    with monitoring("worker"):
+        run_worker(
+            ingestion_worker.engine,
+            cycle_callback=ingestion_worker.run_once,
+        )
 
 
 if __name__ == "__main__":

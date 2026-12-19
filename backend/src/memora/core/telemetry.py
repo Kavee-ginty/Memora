@@ -277,8 +277,18 @@ REGISTRY = TelemetryRegistry()
 def telemetry_span(name: str, **attributes: Any) -> Iterator[Any]:
     """Start an OpenTelemetry span with strictly sanitized safe attributes."""
     safe_attrs = sanitize_telemetry_attributes(attributes)
-    with _TRACER.start_as_current_span(name, attributes=safe_attrs) as span:
-        yield span
+    from memora.core.export import publish_span
+
+    start = time.time_ns()
+    failed = True
+    try:
+        with _TRACER.start_as_current_span(
+            name, attributes=safe_attrs, record_exception=False, set_status_on_exception=False
+        ) as span:
+            yield span
+            failed = False
+    finally:
+        publish_span(name, start, time.time_ns(), failed, safe_attrs)
 
 
 def record_api_request(

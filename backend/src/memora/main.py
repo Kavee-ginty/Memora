@@ -26,7 +26,10 @@ logger = logging.getLogger(__name__)
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     configure_logging(settings.log_level, force=False)
-    yield
+    from memora.core.export import monitoring
+
+    with monitoring("api"):
+        yield
 
 
 def create_app() -> FastAPI:
