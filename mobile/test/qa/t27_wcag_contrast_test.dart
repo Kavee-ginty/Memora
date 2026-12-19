@@ -157,6 +157,76 @@ void main() {
       );
     });
 
+    test('learning path surfaces keep text and icon contrast (SC 1.4.3 / 1.4.11)', () {
+      final textPairs = <String, (Color, Color)>{
+        'actionText on path header card': (
+          MemoraColors.actionText,
+          const Color(0xFFE2F0FD),
+        ),
+        'actionText on active card badge': (
+          MemoraColors.actionText,
+          const Color(0xFFDDF1FE),
+        ),
+        'textSecondary on active card speech bubble': (
+          MemoraColors.textSecondary,
+          const Color(0xFFEAF5FE),
+        ),
+        'textPrimary on brand gradient start': (
+          MemoraColors.textPrimary,
+          MemoraColors.brandPrimary,
+        ),
+        'textPrimary on brand gradient end': (
+          MemoraColors.textPrimary,
+          MemoraColors.brandAqua,
+        ),
+        'textMuted on locked node surface': (
+          MemoraColors.textMuted,
+          const Color(0xFFE2EEF8),
+        ),
+        'textMuted on path canvas': (
+          MemoraColors.textMuted,
+          MemoraColors.surfaceCanvas,
+        ),
+      };
+      for (final entry in textPairs.entries) {
+        final ratio = _contrastRatio(entry.value.$1, entry.value.$2);
+        expect(
+          ratio,
+          greaterThanOrEqualTo(4.5),
+          reason:
+              '${entry.key} must be >= 4.5:1 (got ${ratio.toStringAsFixed(2)}:1)',
+        );
+      }
+
+      final nonTextPairs = <String, (Color, Color)>{
+        'controlBorder on locked node surface': (
+          MemoraColors.controlBorder,
+          const Color(0xFFE2EEF8),
+        ),
+        'textMuted lock icon on locked node surface': (
+          MemoraColors.textMuted,
+          const Color(0xFFE2EEF8),
+        ),
+        'feedbackAttention review icon on review surface': (
+          MemoraColors.feedbackAttention,
+          const Color(0xFFFFF9F2),
+        ),
+        'actionText on reward row icon container': (
+          MemoraColors.actionText,
+          const Color(0xFFE2F0FD),
+        ),
+      };
+      for (final entry in nonTextPairs.entries) {
+        final ratio = _contrastRatio(entry.value.$1, entry.value.$2);
+        expect(
+          ratio,
+          greaterThanOrEqualTo(3.0),
+          reason:
+              '${entry.key} must be >= 3.0:1 (got ${ratio.toStringAsFixed(2)}:1)',
+        );
+      }
+    });
+
     test('MemoraTheme.light exposes WCAG-compliant secondary and TextButton colors', () {
       final theme = MemoraTheme.light();
 

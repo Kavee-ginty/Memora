@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memora_mobile/src/design_system/design_system.dart';
@@ -48,7 +49,6 @@ void main() {
       'MemoraTextField attaches label directly to editable field semantics',
       (tester) async {
         final handle = tester.ensureSemantics();
-        addTearDown(handle.dispose);
 
         await tester.pumpWidget(
           _wrapAtConstraints(
@@ -74,6 +74,7 @@ void main() {
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
+        handle.dispose();
       },
     );
 
@@ -82,7 +83,6 @@ void main() {
       (tester) async {
         _setNarrowViewport(tester);
         final handle = tester.ensureSemantics();
-        addTearDown(handle.dispose);
 
         await tester.pumpWidget(
           _wrapAtConstraints(
@@ -116,6 +116,7 @@ void main() {
         final secondaryY = tester.getTopLeft(find.text('Keep answering')).dy;
         expect(primaryY, lessThan(secondaryY));
         expect(tester.takeException(), isNull);
+        handle.dispose();
       },
     );
 
@@ -155,7 +156,6 @@ void main() {
       (tester) async {
         _setNarrowViewport(tester);
         final handle = tester.ensureSemantics();
-        addTearDown(handle.dispose);
 
         await tester.pumpWidget(
           _wrapAtConstraints(
@@ -174,14 +174,18 @@ void main() {
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
         expect(
           tester.getSemantics(find.text('Progress')),
-          matchesSemantics(
+          isSemantics(
             label: 'Progress tab, 3 of 4',
             isButton: true,
             isSelected: true,
+            hasSelectedState: true,
+            isFocusable: true,
             hasTapAction: true,
+            hasFocusAction: true,
           ),
         );
         expect(tester.takeException(), isNull);
+        handle.dispose();
       },
     );
 
@@ -190,7 +194,6 @@ void main() {
       (tester) async {
         _setNarrowViewport(tester);
         final handle = tester.ensureSemantics();
-        addTearDown(handle.dispose);
 
         final bootstrap = BootstrapData(
           accountStatus: AccountStatusDomain.active,
@@ -257,6 +260,7 @@ void main() {
         expect(find.text('PAUSED'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        handle.dispose();
       },
     );
 
@@ -413,6 +417,198 @@ void main() {
 
         expect(tester.takeException(), isNull);
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      },
+    );
+
+    testWidgets(
+      'MemoraHeader marks only the title as the primary heading at 320 px / 200%',
+      (tester) async {
+        _setNarrowViewport(tester);
+        final handle = tester.ensureSemantics();
+
+        Future<void> expectSingleHeading(
+          MemoraHeader header,
+          String expectedTitle,
+        ) async {
+          await tester.pumpWidget(
+            _wrapAtConstraints(
+              child: Scaffold(appBar: header, body: const SizedBox.shrink()),
+            ),
+          );
+          await tester.pump();
+
+          final headers = find.byWidgetPredicate(
+            (widget) => widget is Semantics && widget.properties.header == true,
+          );
+          expect(headers, findsOneWidget);
+          expect(
+            find.descendant(of: headers, matching: find.text(expectedTitle)),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        }
+
+        await expectSingleHeading(
+          MemoraHeader.root(
+            title: 'Learning',
+            streakDays: 12,
+            onMenuPressed: _noop,
+            onProfilePressed: _noop,
+          ),
+          'Learning',
+        );
+        await expectSingleHeading(
+          MemoraHeader.detail(
+            title: 'Material status',
+            subtitle: 'Updated 5 minutes ago',
+            onBackPressed: _noop,
+          ),
+          'Material status',
+        );
+        await expectSingleHeading(
+          MemoraHeader.mission(
+            missionProgressText: 'Memories protected 3 of 8',
+            timerText: '04:32',
+            onPauseMission: _noop,
+          ),
+          'Memories protected 3 of 8',
+        );
+        handle.dispose();
+      },
+    );
+
+    testWidgets('MemoraHeader applies high-contrast title color', (
+      tester,
+    ) async {
+      _setNarrowViewport(tester);
+      await tester.pumpWidget(
+        _wrapAtConstraints(
+          highContrast: true,
+          child: Scaffold(
+            appBar: MemoraHeader.root(
+              title: 'Home',
+              onMenuPressed: _noop,
+              onProfilePressed: _noop,
+            ),
+            body: const SizedBox.shrink(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final title = tester.widget<Text>(find.text('Home'));
+      expect(title.style?.color, Colors.black);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'MemoraBottomNavigationBar supports keyboard traversal and activation',
+      (tester) async {
+        _setNarrowViewport(tester);
+        final tapped = <int>[];
+        await tester.pumpWidget(
+          _wrapAtConstraints(
+            disableAnimations: true,
+            textScale: 1.0,
+            child: Scaffold(
+              body: const SizedBox.shrink(),
+              bottomNavigationBar: MemoraBottomNavigationBar(
+                currentIndex: 0,
+                onTap: tapped.add,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(tapped, <int>[0]);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(tapped, <int>[0, 1]);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'MemoraPathNode renders a static halo when animations are disabled',
+      (tester) async {
+        Future<double?> haloAlpha({required bool disableAnimations}) async {
+          await tester.pumpWidget(
+            _wrapAtConstraints(
+              disableAnimations: disableAnimations,
+              child: const Scaffold(
+                body: Center(
+                  child: MemoraPathNode(
+                    title: 'Current concept',
+                    state: MemoraPathNodeState.current,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          final halo = tester.widget<Container>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is Container &&
+                  widget.constraints?.maxWidth == 72 &&
+                  widget.constraints?.maxHeight == 72,
+            ),
+          );
+          return (halo.decoration as BoxDecoration).color?.a;
+        }
+
+        expect(await haloAlpha(disableAnimations: true), closeTo(0.25, 0.001));
+        expect(await haloAlpha(disableAnimations: false), closeTo(0.35, 0.001));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'MemoraPathMilestoneCard meets tap target and semantics at 320 px / 200%',
+      (tester) async {
+        _setNarrowViewport(tester);
+        final handle = tester.ensureSemantics();
+        bool tapped = false;
+
+        await tester.pumpWidget(
+          _wrapAtConstraints(
+            child: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: MemoraPathMilestoneCard(
+                  unitNumber: 12,
+                  title: 'Electromagnetism and alternating current circuits',
+                  conceptsCount: 128,
+                  progress: 0.5,
+                  onTap: () => tapped = true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('U12'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(
+          find.bySemanticsLabel(RegExp('Unit 12: Electromagnetism')),
+          findsWidgets,
+        );
+        final targetSize = tester.getSize(find.byType(InkWell));
+        expect(targetSize.height, greaterThanOrEqualTo(48.0));
+        expect(targetSize.width, greaterThanOrEqualTo(48.0));
+        await tester.tap(find.text('U12'));
+        await tester.pump();
+        expect(tapped, isTrue);
+        handle.dispose();
       },
     );
   });
