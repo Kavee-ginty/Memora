@@ -12,7 +12,11 @@ Detailed execution contracts and tracking fields are in `./Memora_Development_Ta
 
 This is a precedence network, not a fixed staffing plan. A developer claims any task whose dependencies are complete. Several ready tasks may run in parallel. The team moves forward by merging completed tasks, not by assigning permanent feature ownership.
 
-The estimates describe task effort and provide a CPM baseline. The calculated 78-workday duration assumes unlimited parallel capacity, one focused developer per active task, immediate review, and no unavailable external dependency. Actual calendar duration changes when the team is resource constrained. Recalculate the network after estimates or dependencies change.
+The estimates describe task effort and provide a CPM baseline. The calculated 75-workday duration assumes unlimited parallel capacity, one focused developer per active task, immediate review, and no unavailable external dependency. Actual calendar duration changes when the team is resource constrained. Recalculate the network after estimates or dependencies change.
+
+### T26 phase scheduling
+
+The network shows 42 tasks with two schedule rows for T26. Each phase uses three of the original six workdays. T26A can begin on day 37 when the eight core inputs are complete. Its earliest finish is day 40. T26B waits for both T26A and T42, so its earliest start is day 56. Overlapping core integration with AI work saves three baseline days. T26B represents completion of the whole task for T28 and T29. The task table defines both acceptance gates.
 
 ### Operating rule
 
@@ -35,7 +39,7 @@ The estimates describe task effort and provide a CPM baseline. The calculated 78
 
 ## 3 Complete development network
 
-![Memora development network with the AI pipeline and both 78-workday critical paths highlighted in red](./Memora_Development_Network_Diagram.png)
+![Memora development network with the AI pipeline and both 75-workday critical paths highlighted in red](./Memora_Development_Network_Diagram.png)
 
 The PNG groups tasks by phase. Gray arrows show phase order, and red arrows connect adjacent critical tasks. Each card lists all direct prerequisites and its earliest start and finish days. The Mermaid graph below shows every dependency.
 
@@ -147,15 +151,16 @@ flowchart TD
     T40 --> T42
     T41 --> T42
 
-    T10 --> T26["T26 End-to-end integration (6)"]
-    T14 --> T26
-    T16 --> T26
-    T18 --> T26
-    T19 --> T26
-    T21 --> T26
-    T22 --> T26
-    T25 --> T26
-    T42 --> T26
+    T10 --> T26A["T26A Core integration (3)"]
+    T14 --> T26A
+    T16 --> T26A
+    T18 --> T26A
+    T19 --> T26A
+    T21 --> T26A
+    T22 --> T26A
+    T25 --> T26A
+    T26A --> T26B["T26B AI regression (3)"]
+    T42 --> T26B
     T10 --> T27["T27 Accessibility and visual QA (5)"]
     T14 --> T27
     T16 --> T27
@@ -163,10 +168,10 @@ flowchart TD
     T19 --> T27
     T21 --> T27
     T23 --> T28["T28 Load security failure tests (5)"]
-    T26 --> T28
+    T26B --> T28
 
     T24 --> T29["T29 Staging and UAT (4)"]
-    T26 --> T29
+    T26B --> T29
     T27 --> T29
     T28 --> T29
     T29 --> T30["T30 Pilot fixes and RC (5)"]
@@ -175,21 +180,21 @@ flowchart TD
     classDef critical fill:#FDECEC,stroke:#B42318,stroke-width:3px,color:#1D2228;
     classDef normal fill:#EAF5FF,stroke:#2878A5,stroke-width:1.5px,color:#1D2228;
     classDef milestone fill:#E9F7EF,stroke:#238636,stroke-width:3px,color:#1D2228;
-    class T01,T04,T08,T11,T12,T13,T23,T35,T36,T38,T42,T26,T28,T29,T30 critical;
+    class T01,T04,T08,T11,T12,T13,T23,T35,T36,T38,T42,T26B,T28,T29,T30 critical;
     class T31 milestone;
-    class T02,T03,T05,T06,T07,T09,T10,T14,T15,T16,T17,T18,T19,T20,T21,T22,T24,T25,T27,T32,T33,T34,T37,T39,T40,T41 normal;
+    class T02,T03,T05,T06,T07,T09,T10,T14,T15,T16,T17,T18,T19,T20,T21,T22,T24,T25,T27,T32,T33,T34,T37,T39,T40,T41,T26A normal;
 ```
 
 ## 4 Critical paths
 
-The 11 future AI tasks add 59 person-days of effort. Parallel execution raises the full project baseline from 59 to 78 workdays, a 19-day increase. These are planning estimates from day zero, not remaining time. The AI estimates use single values within the proposed ranges.
+The 11 future AI tasks add 59 person-days of effort. Parallel execution raises the full project baseline from 59 to 75 workdays, a 16-day increase. These are planning estimates from day zero, not remaining time. The AI estimates use single values within the proposed ranges.
 
 Two zero-float paths share the same AI and release sequence.
 
-1. `T01 -> T04 -> T08 -> T11 -> T13 -> T23 -> T35 -> T36 -> T38 -> T42 -> T26 -> T28 -> T29 -> T30 -> T31`
-2. `T01 -> T04 -> T08 -> T12 -> T13 -> T23 -> T35 -> T36 -> T38 -> T42 -> T26 -> T28 -> T29 -> T30 -> T31`
+1. `T01 -> T04 -> T08 -> T11 -> T13 -> T23 -> T35 -> T36 -> T38 -> T42 -> T26B -> T28 -> T29 -> T30 -> T31`
+2. `T01 -> T04 -> T08 -> T12 -> T13 -> T23 -> T35 -> T36 -> T38 -> T42 -> T26B -> T28 -> T29 -> T30 -> T31`
 
-T23 supplies the security and observability controls used by the gateway, parser and embedding service. The longest AI branch runs through private embeddings, curriculum retrieval and question generation. Ingestion has one day of float. T42 must pass all four workflows and the T41 quality gates before T26 can start.
+T23 supplies the security and observability controls used by the gateway, parser and embedding service. The longest AI branch runs through private embeddings, curriculum retrieval and question generation. Ingestion has one day of float. T42 must pass all four workflows and the T41 quality gates before T26B can start.
 
 ## 5 CPM task table
 
@@ -212,22 +217,23 @@ Day zero is the start of `T01`. ES is earliest start, EF earliest finish, LS lat
 | T13 | Mission assembly and completion backend | 7 | T06, T11, T12 | 20 | 27 | 20 | 27 | **0** |
 | T14 | Mission mobile experience | 7 | T07, T13 | 27 | 34 | 40 | 47 | 13 |
 | T15 | Progress XP streak and reef backend | 5 | T11, T13 | 27 | 32 | 41 | 46 | 14 |
-| T16 | Progress mobile experience | 5 | T07, T15 | 32 | 37 | 51 | 56 | 19 |
+| T16 | Progress mobile experience | 5 | T07, T15 | 32 | 37 | 48 | 53 | 16 |
 | T17 | Profile preferences and notifications backend | 4 | T06 | 12 | 16 | 23 | 27 | 11 |
-| T18 | Profile and settings mobile | 4 | T07, T17 | 17 | 21 | 52 | 56 | 35 |
-| T19 | Push notifications and deep links | 4 | T07, T17 | 17 | 21 | 52 | 56 | 35 |
+| T18 | Profile and settings mobile | 4 | T07, T17 | 17 | 21 | 49 | 53 | 32 |
+| T19 | Push notifications and deep links | 4 | T07, T17 | 17 | 21 | 49 | 53 | 32 |
 | T20 | Privacy export and deletion backend | 5 | T06, T04 | 12 | 17 | 22 | 27 | 10 |
-| T21 | Privacy mobile experience | 3 | T07, T20 | 17 | 20 | 53 | 56 | 36 |
+| T21 | Privacy mobile experience | 3 | T07, T20 | 17 | 20 | 50 | 53 | 33 |
 | T22 | Offline sync and idempotency hardening | 6 | T09, T13, T07 | 27 | 33 | 45 | 51 | 18 |
 | T23 | Observability and security hardening | 5 | T02, T09, T13, T17, T20 | 27 | 32 | 27 | 32 | **0** |
 | T24 | Verified Physics pilot content | 6 | T08, T12 | 20 | 26 | 26 | 32 | 6 |
 | T25 | API contract and authorization tests | 5 | T09, T13, T15, T17, T20 | 32 | 37 | 46 | 51 | 14 |
-| T26 | Cross-feature end-to-end integration | 6 | T10, T14, T16, T18, T19, T21, T22, T25, T42 | 56 | 62 | 56 | 62 | **0** |
-| T27 | Accessibility and visual QA | 5 | T10, T14, T16, T18, T19, T21 | 37 | 42 | 62 | 67 | 25 |
-| T28 | Load security and failure testing | 5 | T23, T26 | 62 | 67 | 62 | 67 | **0** |
-| T29 | Staging release and UAT | 4 | T24, T26, T27, T28 | 67 | 71 | 67 | 71 | **0** |
-| T30 | Pilot fixes and release candidate | 5 | T29 | 71 | 76 | 71 | 76 | **0** |
-| T31 | Production pilot launch | 2 | T30 | 76 | 78 | 76 | 78 | **0** |
+| T26A | Core integration | 3 | T10, T14, T16, T18, T19, T21, T22, T25 | 37 | 40 | 53 | 56 | 16 |
+| T26B | AI regression | 3 | T26A, T42 | 56 | 59 | 56 | 59 | **0** |
+| T27 | Accessibility and visual QA | 5 | T10, T14, T16, T18, T19, T21 | 37 | 42 | 59 | 64 | 22 |
+| T28 | Load security and failure testing | 5 | T23, T26B | 59 | 64 | 59 | 64 | **0** |
+| T29 | Staging release and UAT | 4 | T24, T26B, T27, T28 | 64 | 68 | 64 | 68 | **0** |
+| T30 | Pilot fixes and release candidate | 5 | T29 | 68 | 73 | 68 | 73 | **0** |
+| T31 | Production pilot launch | 2 | T30 | 73 | 75 | 73 | 75 | **0** |
 | T32 | OpenRouter gateway and structured outputs | 4 | T09, T20, T23 | 32 | 36 | 35 | 39 | 3 |
 | T33 | LangGraph worker and checkpoints | 4 | T09, T20, T32 | 36 | 40 | 39 | 43 | 3 |
 | T34 | Secure document parsing and OCR | 6 | T09, T20, T23 | 32 | 38 | 38 | 44 | 6 |
@@ -251,9 +257,9 @@ Day zero is the start of `T01`. ES is earliest start, EF earliest finish, LS lat
 | After T23 | T35 once T24 is complete | T32 and T34. T16, T25 and T27 follow their own dependencies. |
 | After T35 | T36 | T33 and T41 can run in parallel once T32 and their other inputs are complete. |
 | Graph development | T38 after T33, T36 and content inputs | T37 also needs T34. T39 can start from T33 and grading inputs. T40 uses T33 and T36 with existing learning services. |
-| Before T26 | T42 after T37-T41, T22 and T25 | T27 remains independent of the AI work. All original T26 dependencies still apply. |
+| Core inputs complete | Start T26A | T27 and the AI pipeline can run independently. |
+| After T26A and T42 | T26B | Repeat the full student journey with integrated AI. |
 | After T26 | T28 | Complete any remaining T27 checks before T29. |
-
 | Release | T29 then T30 then T31 | No parallel task may bypass a release gate |
 
 ## 7 Task completion contracts
@@ -267,7 +273,7 @@ Day zero is the start of `T01`. ES is earliest start, EF earliest finish, LS lat
 | Hardening T22-T25 | Offline reconciliation, observability, security, pilot content and authorization contracts |
 | AI infrastructure T32-T36 | Policy-controlled gateway, resumable worker, safe parsing, private vector indexing and authorized canonical mapping |
 | AI workflows T37-T40 | Verified ingestion, independently checked question fallback, rubric evidence and grounded feedback |
-| AI quality T41-T42 | Redacted evaluation suite and passing integrated evidence for all four graphs before T26 |
+| AI quality T41-T42 | Redacted evaluation suite and passing integrated evidence for all four graphs before T26B |
 | Integration T26-T28 | Required end-to-end scenario, accessibility checks and failure/load/security evidence |
 | Release T29-T31 | Staging approval, resolved pilot blockers, signed release artifacts and monitored launch |
 

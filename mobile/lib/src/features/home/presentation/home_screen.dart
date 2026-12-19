@@ -326,7 +326,14 @@ class _Daily extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final m = home.mission;
     final subject = data.subjects
-        .where((s) => s.id == (m?.subjectId ?? home.reef?.subjectId))
+        .where(
+          (s) =>
+              s.id ==
+              (m?.subjectId ??
+                  home.reef?.subjectId ??
+                  data.profileSummary.activeSubjectId ??
+                  data.subjects.firstOrNull?.id),
+        )
         .firstOrNull;
     final completed = m?.completedItemCount.orElse(null);
     final due = home.reef?.dueMemoryCount;
@@ -423,7 +430,7 @@ class _Daily extends ConsumerWidget {
             MemoraButton(
               label: 'Add learning material',
               onPressed: () => context.go(
-                subject != null && data.capabilities.canAddLearningMaterial
+                subject != null
                     ? AppRoutes.addMaterialPath(subject.id)
                     : AppRoutes.learning,
               ),
