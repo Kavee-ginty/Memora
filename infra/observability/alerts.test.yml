@@ -1,0 +1,68 @@
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'up{job="memora-worker"}'
+        values: '1 0 0 0 0 1'
+      - series: 'memora_db_waiting_locks'
+        values: '1 1 1 1 1 1 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MemoraTelemetryUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: memora-worker
+              severity: critical
+              domain: monitoring
+            exp_annotations:
+              summary: Application scrape or database sample failed
+      - eval_time: 5m
+        alertname: MemoraTelemetryUnavailable
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: MemoraDatabaseLockWait
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              domain: database
+            exp_annotations:
+              summary: Database lock wait persists
+      - eval_time: 6m
+        alertname: MemoraDatabaseLockWait
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'memora_api_requests_total{status_class="5xx"}'
+        values: '0+1x10'
+      - series: 'memora_security_events_total{event_type="rate_limited"}'
+        values: '0+120x10'
+      - series: 'memora_worker_job_queue_age_ms_bucket{job_type="privacy.export",le="120000.0"}'
+        values: '0+0x15'
+      - series: 'memora_worker_job_queue_age_ms_bucket{job_type="privacy.export",le="180000.0"}'
+        values: '0+10x15'
+      - series: 'memora_worker_job_queue_age_ms_bucket{job_type="privacy.export",le="+Inf"}'
+        values: '0+10x15'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: MemoraApiHigh5xxRate
+        exp_alerts:
+          - exp_labels: {severity: critical, domain: api}
+            exp_annotations:
+              summary: "Memora API 5xx error rate exceeds 2%"
+              runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#1-api-5xx--latency-burn"
+      - eval_time: 8m
+        alertname: MemoraSecurityRateLimitSpike
+        exp_alerts:
+          - exp_labels: {severity: warning, domain: security}
+            exp_annotations:
+              summary: "Elevated rate-limit throttling activity"
+              runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#4-security-abuse-rate-limits--secret-incidents"
+      - eval_time: 14m
+        alertname: MemoraWorkerQueueAgeHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, domain: jobs, job_type: privacy.export}
+            exp_annotations:
+              summary: "Background job queue age p95 exceeds 120s for privacy.export"
+              runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#2-dead-letter-queue--stuck-privacy-jobs"

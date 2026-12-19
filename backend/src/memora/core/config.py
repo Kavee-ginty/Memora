@@ -81,7 +81,6 @@ class Settings(BaseSettings):
 
     # Security and resilience controls (T23).
     rate_limit_enabled: bool = True
-    trust_proxy_headers: bool = False
     cors_allowed_origins: list[str] = Field(default_factory=list)
     ai_extraction_enabled: bool = True
     notifications_enabled: bool = True

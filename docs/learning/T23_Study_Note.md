@@ -39,13 +39,13 @@ production incidents can be diagnosed quickly without ever exposing private stud
 4. **Circuit breakers, budgets & kill-switches (`core/resilience.py`):**
    * Named circuit breakers (`openrouter`, `object_storage`, `fcm`, `supabase_auth`) isolate
      external outages so core verified-question missions and health probes keep operating safely.
-   * `DailyTokenBudget` caps daily AI token spend, and `MEMORA_AI_EXTRACTION_ENABLED` /
-     `MEMORA_NOTIFICATIONS_ENABLED` allow instant degraded fallback without a deploy.
+   * `PostgresBudget` reserves shared daily spend before model dispatch, and `MEMORA_AI_EXTRACTION_ENABLED` /
+     `MEMORA_NOTIFICATIONS_ENABLED` take effect after process restart.
 
 5. **Secret posture & append-only audit coverage (`core/config.py`, `core/audit.py`):**
    * `Settings` enforces 32-byte base64 `MEMORA_INGESTION_ENCRYPTION_KEY` when provided in
      staging/production, requires OpenRouter/FCM credentials when those providers are enabled, and
      rejects wildcard or non-HTTPS CORS origins in deployed environments.
    * `record_audit_event()` scrubs sensitive keys before inserting into append-only `audit_events`
-     across consent acceptance, device registration/revocation, session revocation, question
-     reports, and privacy exports/deletions.
+     across consent acceptance, device registration/revocation and question reports.
+     Session and privacy operations have separate audit writers.

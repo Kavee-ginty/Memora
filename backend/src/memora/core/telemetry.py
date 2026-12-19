@@ -291,6 +291,14 @@ def telemetry_span(name: str, **attributes: Any) -> Iterator[Any]:
         publish_span(name, start, time.time_ns(), failed, safe_attrs)
 
 
+def safe_app_version(value: str | None) -> str:
+    return (
+        value
+        if value and re.fullmatch(r"[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,3}", value)
+        else "unspecified"
+    )
+
+
 def record_api_request(
     *,
     route_class: str,
@@ -306,9 +314,7 @@ def record_api_request(
         "method": sanitize_label_value(method.upper()),
         "status": str(status_code),
         "status_class": f"{status_code // 100}xx",
-        "app_version": app_version
-        if re.fullmatch(r"\d{1,2}\.\d{1,2}\.\d{1,3}", app_version or "")
-        else "unspecified",
+        "app_version": safe_app_version(app_version),
         "platform": platform if platform in {"android", "ios", "web"} else "unspecified",
     }
     REGISTRY.inc_counter("memora_api_requests_total", labels)

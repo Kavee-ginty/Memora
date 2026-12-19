@@ -74,15 +74,8 @@ def classify_operation_cost(method: str, route_class: str) -> LimitCategory:
     return "read"
 
 
-def extract_client_ip(request: Request, *, trust_proxy_headers: bool = False) -> str:
-    """Resolve client IP safely without trusting spoofable headers unless enabled."""
-    if trust_proxy_headers:
-        forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-        if forwarded:
-            return forwarded[:64]
-        real_ip = request.headers.get("X-Real-IP", "").strip()
-        if real_ip:
-            return real_ip[:64]
+def extract_client_ip(request: Request) -> str:
+    """Use only the peer established by the server's trusted proxy settings."""
     client = request.client
     return (client.host if client and client.host else "unknown")[:64]
 
@@ -183,22 +176,22 @@ def evaluate_request_rate_limit(
     request: Request,
     *,
     limiter: SlidingWindowRateLimiter = RATE_LIMITER,
-    trust_proxy_headers: bool = False,
+    authentication_failed: bool = False,
 ) -> RateLimitDecision:
     """Classify and check rate limits for a FastAPI Request."""
     route_class = normalize_route_class(request)
     category = classify_operation_cost(request.method, route_class)
     principal = None
     if category != "health":
-        category = "ip_unauthenticated"
+        category = "read"
     # All requests are IP limited before token verification. Signed downloads
     # have no bearer dependency, so enforce their cost here.
-    if request.url.path.startswith("/v1/privacy/exports/") and request.url.path.endswith(
+    if authentication_failed:
+        category = "ip_unauthenticated"
+    elif request.url.path.startswith("/v1/privacy/exports/") and request.url.path.endswith(
         "/download"
     ):
         category = "privacy_sensitive"
-    elif request.headers.get("Authorization") and category != "health":
-        category = "read"
     client_ip = extract_client_ip(request)  # proxy trust is resolved by the ASGI server
     decision = limiter.check(category=category, principal=principal, client_ip=client_ip)
     if not decision.allowed:

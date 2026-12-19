@@ -155,3 +155,24 @@ groups:
         annotations:
           summary: "Daily AI token budget exhausted; provider calls paused"
           runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#3-circuit-breakers--provider-outages"
+
+  - name: memora-monitoring
+    rules:
+      - alert: MemoraTelemetryUnavailable
+        expr: up{job=~"memora-api|memora-worker"} == 0 or memora_db_sample_success == 0
+        for: 2m
+        labels: {severity: critical, domain: monitoring}
+        annotations:
+          summary: "Application scrape or database sample failed"
+      - alert: MemoraDatabaseLockWait
+        expr: memora_db_waiting_locks > 0
+        for: 5m
+        labels: {severity: warning, domain: database}
+        annotations:
+          summary: "Database lock wait persists"
+      - alert: MemoraTraceLoss
+        expr: increase(memora_trace_drops_total[5m]) > 0
+        for: 1m
+        labels: {severity: warning, domain: monitoring}
+        annotations:
+          summary: "Trace collector unavailable or queue saturated"

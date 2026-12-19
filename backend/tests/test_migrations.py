@@ -1192,3 +1192,15 @@ def test_shared_budget_is_worker_only_and_idempotent(migration_database_url: str
             text("SELECT public.memora_reserve_ai(:id,500,499)"), {"id": uuid4()}
         )
         conn.rollback()
+
+
+def test_t23_aggregate_database_signals(migration_database_url: str):
+    from memora.core.export import sample_postgres
+    from memora.core.telemetry import REGISTRY
+
+    command.upgrade(alembic_config(migration_database_url), "head")
+    engine = create_test_engine(migration_database_url)
+    with engine.connect() as conn:
+        sample_postgres(conn)
+        assert "memora_db_waiting_locks " in REGISTRY.render_prometheus_text()
+    engine.dispose()

@@ -8,7 +8,7 @@ from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from queue import Empty, Full, Queue
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from memora.core.logging import current_log_context
 
@@ -44,8 +44,12 @@ def publish_span(name: str, start: int, end: int, failed: bool, attrs: dict[str,
     from memora.core.telemetry import REGISTRY
 
     corr = current_log_context().get("correlation_id", "")
+    try:
+        trace_id = UUID(str(corr))
+    except ValueError:
+        trace_id = uuid4()
     span = {
-        "traceId": uuid4().hex,
+        "traceId": trace_id.hex if trace_id.int else uuid4().hex,
         "spanId": uuid4().hex[:16],
         "name": name,
         "startTimeUnixNano": str(start),
@@ -84,6 +88,48 @@ def _send(stop: threading.Event, port: int):
             conn.close()
 
 
+def sample_postgres(connection):
+    """Read aggregate operations only. No query text, replica names or user data."""
+    from sqlalchemy import text
+
+    from memora.core.telemetry import REGISTRY
+
+    values = connection.execute(
+        text("""
+        SELECT (SELECT count(*) FROM pg_catalog.pg_locks
+                 WHERE NOT granted AND database=(SELECT oid FROM pg_catalog.pg_database
+                                                  WHERE datname=current_database())),
+               (SELECT count(*) FROM pg_catalog.pg_stat_replication WHERE state='streaming'),
+               (SELECT count(*) FROM pg_catalog.pg_stat_activity WHERE datname=current_database())
+    """)
+    ).one()
+    for name, value in zip(
+        ("waiting_locks", "streaming_replicas", "connections"), values, strict=True
+    ):
+        REGISTRY.set_gauge("memora_db_" + name, {}, float(value))
+
+
+def _database_signals(stop: threading.Event):
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from memora.api.health import readiness_engine
+    from memora.core.config import get_settings
+    from memora.core.telemetry import REGISTRY
+
+    url = get_settings().database_url
+    if not url:
+        return
+    while not stop.is_set():
+        try:
+            with readiness_engine(url).connect() as conn:
+                conn.exec_driver_sql("SET LOCAL statement_timeout = '2s'")
+                sample_postgres(conn)
+            REGISTRY.set_gauge("memora_db_sample_success", {}, 1)
+        except SQLAlchemyError:
+            REGISTRY.set_gauge("memora_db_sample_success", {}, 0)
+        stop.wait(30)
+
+
 @contextmanager
 def monitoring(service: str):
     global _service
@@ -97,6 +143,9 @@ def monitoring(service: str):
         target=_send, args=(stop, int(os.getenv("MEMORA_OTLP_PORT", "4318"))), daemon=True
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
+    db_thread = threading.Thread(target=_database_signals, args=(stop,), daemon=True)
+    if service == "api":
+        db_thread.start()
     thread.start()
     sender.start()
     _service = "memora-" + service
@@ -109,3 +158,5 @@ def monitoring(service: str):
         server.server_close()
         thread.join()
         sender.join(3)
+        if db_thread.is_alive():
+            db_thread.join(3)

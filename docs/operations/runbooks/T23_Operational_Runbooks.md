@@ -32,10 +32,10 @@ answers, tokens, signed URLs, or database passwords during incident triage.
 
 1. Identify the tripped provider from `route_class`:
    * `openrouter`: Set `MEMORA_AI_EXTRACTION_ENABLED=false` (kill-switch) or switch `MEMORA_EXTRACTION_PROVIDER=deterministic` to preserve manual-text ingestion while OpenRouter recovers. Core Daily Missions and verified questions remain unaffected.
-   * `fcm`: Set `MEMORA_NOTIFICATIONS_ENABLED=false` if Firebase is experiencing prolonged outage; dispatches degrade cleanly to `LoggingNotificationProvider` and retryable jobs stay bounded.
+   * `fcm`: Set `MEMORA_NOTIFICATIONS_ENABLED=false` if Firebase is experiencing prolonged outage; disabled attempts return `provider_disabled` and are recorded as failed. They do not count as sent. Restart the worker after changing configuration.
    * `object_storage`: Check S3 endpoint/bucket health; ingestion uploads/deletions pause safely (`503` / `retry_wait`) without falsely recording deletion proofs.
    * `supabase_auth`: Session revocation returns `503 retryable`; privacy deletion jobs stay in `retry_wait` until Supabase recovers.
-2. Breakers automatically probe recovery (`half_open`) after 30 seconds and close on a successful probe.
+2. The next eligible request probes recovery (`half_open`) after 30 seconds and close on a successful probe.
 3. For `MemoraAiDailyBudgetExhausted`: verify whether abnormal ingestion bursts triggered throttling (`MemoraSecurityRateLimitSpike`) before raising `MEMORA_AI_DAILY_TOKEN_BUDGET`.
 
 ## 4. Security Abuse, Rate Limits & Secret Incidents
@@ -43,9 +43,41 @@ answers, tokens, signed URLs, or database passwords during incident triage.
 **Alerts:** `MemoraSecurityRateLimitSpike`, `MemoraSecurityAuthDenialSpike`
 
 1. Inspect `memora_security_events_total` by `event_type`, `route_class`, and `limit_category` (never inspect raw JWTs or user content).
-2. If `rate_limited` spikes on `privacy_sensitive`, `ingestion_costly`, or `ip_unauthenticated`, verify Caddy/proxy IP forwarding (`MEMORA_TRUST_PROXY_HEADERS`) and confirm abusive IPs are blocked at the edge proxy.
+2. If `rate_limited` spikes on `privacy_sensitive`, `ingestion_costly`, or `ip_unauthenticated`, verify Caddy/proxy IP forwarding and the ASGI server’s trusted proxy allowlist and confirm abusive IPs are blocked at the edge proxy.
 3. If `token_invalid` or `token_expired` spikes suddenly, verify Supabase JWKS reachability and clock skew.
 4. **Suspected secret leak or compromise:**
    * Immediately rotate the affected secret in the platform secret manager (`MEMORA_DEVICE_ENCRYPTION_KEY`, `MEMORA_DEVICE_FINGERPRINT_KEY`, `MEMORA_INGESTION_ENCRYPTION_KEY`, `MEMORA_OPENROUTER_API_KEY`, `MEMORA_SUPABASE_SERVICE_ROLE_KEY`, or S3 keys).
    * Restart API and worker containers so `Settings` reloads and validates the rotated secret.
    * Verify `gitleaks`, `trivy`, and `pip-audit` pass before any follow-up deployment.
+
+## 5. Deployment prerequisites and recovery checks
+
+1. Apply Alembic revision `20261219_0016` before starting OpenRouter workers. Only
+   `memora_worker` may call the reservation and reconciliation functions. An unavailable
+   ledger stops paid calls. Missing usage leaves the estimate charged for that UTC day.
+   Compare aggregate provider usage with reservations before reviewing a cap increase.
+   Never erase history to resume service. Downgrade refuses a populated ledger.
+2. Mount the local ClamAV socket at `/run/clamav/clamd.ctl` for both Linux processes in
+   staging and production. Use a scanner with current signatures and sufficient stream
+   capacity for the upload limit. Verify socket access for the non-root runtime account.
+   Each check uses a separate Python process with a 15-second deadline, 5 CPU seconds
+   and 512 MiB address-space cap. A scanner error keeps the file out of extraction.
+   Restore scanner health before retrying. Check temporary object cleanup and deletion proofs.
+   Local and development fixtures run the in-process validation checks only.
+3. Set `MEMORA_MONITORING=1` in the API and worker environments. Use a collector in the
+   same network namespace as each process. The example `infra/observability/prometheus.yml`
+   assumes a shared namespace. Scrape loopback ports 9464 and 9465 respectively at
+   `/metrics`. Use a distinct `MEMORA_METRICS_PORT` per process. Keep these ports private.
+   Send OTLP JSON to a loopback HTTP collector on `MEMORA_OTLP_PORT` (default 4318).
+   Filter spans by correlation UUID to follow ingestion and privacy jobs across retries.
+4. Validate `alerts.yml` with `promtool check rules`. Import `dashboard.json` with a
+   Prometheus data source and connect alert delivery to the designated test receiver.
+   On a synthetic target, interrupt one scrape for over two minutes, confirm
+   `MemoraTelemetryUnavailable` fires, restore the target and confirm resolution.
+   Check `MemoraTraceLoss` against collector health and `MemoraDatabaseLockWait`
+   against aggregate lock counts. Replica counts depend on database visibility and
+   topology. Confirm actual replication health with the database operator.
+5. Record a redacted dashboard capture, alert timestamps, a synthetic trace ID,
+   reviewer and decision in the evidence file. Never attach raw request or job payloads.
+   The sliding-window limiter is process-local. For replicas, configure shared edge
+   admission limits and verify the aggregate allowance before rollout.

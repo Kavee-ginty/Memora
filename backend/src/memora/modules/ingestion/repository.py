@@ -845,7 +845,7 @@ class IngestionRepository:
                             "committed_concepts": committed_concepts,
                         }
                     ),
-                    "correlation_id": uuid4(),
+                    "correlation_id": UUID(correlation_id()),
                 },
             )
             # T19 trigger: learning-path-ready push signal, written in the
@@ -873,7 +873,7 @@ class IngestionRepository:
                             "count": len(committed_concepts),
                         }
                     ),
-                    "correlation_id": uuid4(),
+                    "correlation_id": UUID(correlation_id()),
                 },
             )
             committed_counts = {"concept": 0, "claim": 0, "edge": 0, "private": 0}

@@ -17,7 +17,12 @@ from memora.api.v1.router import router as v1_router
 from memora.api.v1.schemas.errors import ErrorDetail, ErrorEnvelope
 from memora.core.config import get_settings
 from memora.core.logging import configure_logging, log_context
-from memora.core.telemetry import normalize_route_class, record_api_request, telemetry_span
+from memora.core.telemetry import (
+    normalize_route_class,
+    record_api_request,
+    safe_app_version,
+    telemetry_span,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +86,7 @@ def create_app() -> FastAPI:
         headers.append((b"x-correlation-id", str(correlation_id).encode("ascii")))
         request.scope["headers"] = headers
 
-        app_version = request.headers.get("X-Client-Version")
+        app_version = safe_app_version(request.headers.get("X-Client-Version"))
         platform = request.headers.get("X-Platform")
         started = time.perf_counter()
 
@@ -99,13 +104,12 @@ def create_app() -> FastAPI:
             ),
         ):
             rate_decision = (
-                evaluate_request_rate_limit(
-                    request,
-                    trust_proxy_headers=settings.trust_proxy_headers,
-                )
-                if settings.rate_limit_enabled
-                else None
+                evaluate_request_rate_limit(request) if settings.rate_limit_enabled else None
             )
+            if rate_decision is None or rate_decision.allowed:
+                response = await call_next(request)
+                if settings.rate_limit_enabled and response.status_code == 401:
+                    rate_decision = evaluate_request_rate_limit(request, authentication_failed=True)
             if rate_decision is not None and not rate_decision.allowed:
                 envelope = ErrorEnvelope(
                     error=ErrorDetail(
@@ -126,8 +130,6 @@ def create_app() -> FastAPI:
                         "X-RateLimit-Category": rate_decision.category,
                     },
                 )
-            else:
-                response = await call_next(request)
             latency_ms = (time.perf_counter() - started) * 1000.0
             route_class = normalize_route_class(request)
             record_api_request(
