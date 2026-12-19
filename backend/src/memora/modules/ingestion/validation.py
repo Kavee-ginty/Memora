@@ -159,7 +159,7 @@ def _validate_image_dimensions(width: int, height: int) -> None:
         _reject_malicious_payload("The uploaded image dimensions exceed safe limits.")
 
 
-def inspect_image_safety(payload: bytes, media_type: str) -> None:
+def inspect_image_safety(payload: bytes, media_type: str, *, strict: bool = False) -> None:
     """Check PNG/JPEG frame dimensions when present and reject decompression bombs."""
     lowered = payload.lower()
     for polyglot in _POLYGLOT_PATTERNS:
@@ -187,8 +187,10 @@ def inspect_image_safety(payload: bytes, media_type: str) -> None:
             if marker in {0xC0, 0xC1, 0xC2} and seg_len >= 7:
                 height, width = struct.unpack(">HH", payload[idx + 3 : idx + 7])
                 _validate_image_dimensions(width, height)
-                break
+                return
             idx += seg_len
+        if strict:
+            _reject_malicious_payload("Missing image dimensions.")
 
 
 def validate_upload_bytes(
@@ -198,6 +200,7 @@ def validate_upload_bytes(
     declared_media_type: str,
     maximum: int,
     expected_sha256: str,
+    require_screening: bool = False,
 ) -> FileEvidence:
     validate_byte_size(len(payload), maximum)
     normalized_declared = validate_declared_media_type(
@@ -218,7 +221,11 @@ def validate_upload_bytes(
             "The file content does not match the declared file type.",
             "correct_input",
         )
-    if detected == "application/pdf":
+    if require_screening:
+        from memora.modules.ingestion.screen import screen
+
+        screen(payload, detected)
+    elif detected == "application/pdf":
         inspect_pdf_safety(payload)
     else:
         inspect_image_safety(payload, detected)

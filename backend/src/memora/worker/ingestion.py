@@ -245,6 +245,7 @@ class IngestionWorker:
                     return [], "payload_too_large"
                 file_bytes = self.storage.get_object(upload["object_key"])
                 validate_upload_bytes(
+                    require_screening=self.settings.environment in {"staging", "production"},
                     payload=file_bytes,
                     declared_name=upload["declared_name"],
                     declared_media_type=upload["declared_media_type"],
@@ -254,7 +255,7 @@ class IngestionWorker:
             except StorageUnavailable:
                 return [], "source_unavailable"
             except ApiError as exc:
-                return [], exc.code
+                return [], "source_unavailable" if exc.retryable else exc.code
             sources.append((upload, file_bytes))
         try:
             candidates = self._extract_from_sources(context, sources, manual_text)
