@@ -323,6 +323,14 @@ def test_config_hardening_rejects_invalid_keys_provider_gaps_and_unsafe_cors() -
     assert "synthetic-service-role-key" not in rendered
 
 
+def test_nested_audit_content_is_never_stringified():
+    nested = [{"answer_text": "SYNTHETIC_CANARY"}]
+    result = sanitize_audit_metadata(
+        {"items": nested, "accepted_scopes": nested, "policy_id": {"a": nested}}
+    )
+    assert "SYNTHETIC_CANARY" not in str(result)
+
+
 def test_audit_metadata_sanitizer_blocks_prohibited_fields() -> None:
     cleaned = sanitize_audit_metadata(
         {
@@ -362,7 +370,10 @@ def test_audit_events_db_append_only_and_redacted_when_postgres_configured() -> 
             action="consent.accepted",
             resource_type="consent_record",
             resource_id=target_id,
-            authorization_context={"role": "authenticated"},
+            authorization_context={
+                "role": "authenticated",
+                "details": [{"answer": "MUST_BE_SCRUBBED"}],
+            },
             outcome="succeeded",
             safe_metadata={
                 "policy_id": "terms",
@@ -381,12 +392,16 @@ def test_audit_events_db_append_only_and_redacted_when_postgres_configured() -> 
     with engine.connect() as owner_conn:
         row = (
             owner_conn.execute(
-                text("SELECT action, safe_metadata FROM audit_events WHERE resource_id = :rid"),
+                text(
+                    "SELECT action, safe_metadata, authorization_context "
+                    "FROM audit_events WHERE resource_id = :rid"
+                ),
                 {"rid": target_id},
             )
             .mappings()
             .one()
         )
+        assert "MUST_BE_SCRUBBED" not in str(row)
         assert row["action"] == "consent.accepted"
         assert row["safe_metadata"]["manual_text"] == REDACTED
         assert row["safe_metadata"]["policy_id"] == "terms"

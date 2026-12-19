@@ -9,46 +9,47 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
-from memora.core.logging import REDACTED, current_log_context, is_sensitive_key, redact_text
+from memora.core.logging import REDACTED, current_log_context, redact_text
 
 _ALLOWED_ACTOR_TYPES = frozenset({"user", "system", "admin", "reviewer"})
 _ALLOWED_OUTCOMES = frozenset({"succeeded", "failed", "denied", "cancelled"})
 
 
+def safe_code(value: Any) -> str:
+    import re
+
+    if isinstance(value, UUID):
+        return str(value)
+    if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_.:-]{1,100}", value):
+        return redact_text(value)
+    return REDACTED
+
+
 def sanitize_audit_metadata(metadata: Mapping[str, Any] | None) -> dict[str, Any]:
     """Ensure audit_events.safe_metadata never stores text, answers, tokens, or prompts."""
     cleaned: dict[str, Any] = {"schema_version": "1"}
-    if not metadata:
-        return cleaned
-    for raw_key, value in metadata.items():
-        key = str(raw_key).strip()
-        if not key:
+    allowed = {
+        "policy_id",
+        "policy_version",
+        "accepted_scopes",
+        "platform",
+        "created",
+        "report_type",
+        "question_version_id",
+        "role",
+    }
+    for key, value in (metadata or {}).items():
+        if key == "schema_version":
             continue
-        if is_sensitive_key(key) or key.lower() in {
-            "description",
-            "explanation",
-            "notes",
-            "email",
-            "phone",
-            "user_agent",
-        }:
+        # No audit action accepts free-form structures. Never stringify them.
+        if key not in allowed:
             cleaned[key] = REDACTED
-            continue
-        if isinstance(value, str):
-            cleaned[key] = redact_text(value)[:200]
-        elif isinstance(value, (bool, int, float)) or value is None:
+        elif key == "accepted_scopes" and isinstance(value, (list, tuple)):
+            cleaned[key] = [safe_code(item) for item in value[:20]]
+        elif key == "created" and isinstance(value, bool):
             cleaned[key] = value
-        elif isinstance(value, UUID):
-            cleaned[key] = str(value)
-        elif isinstance(value, Mapping):
-            cleaned[key] = {
-                str(k): REDACTED if is_sensitive_key(str(k)) else redact_text(str(v))[:120]
-                for k, v in value.items()
-            }
-        elif isinstance(value, (list, tuple)):
-            cleaned[key] = [redact_text(str(item))[:120] for item in list(value)[:20]]
         else:
-            cleaned[key] = redact_text(str(value))[:120]
+            cleaned[key] = safe_code(value)
     return cleaned
 
 
@@ -87,10 +88,9 @@ def record_audit_event(
     resolved_request_id = request_id or _parse_optional_uuid(ctx.get("request_id"))
     resolved_correlation_id = correlation_id or _parse_optional_uuid(ctx.get("correlation_id"))
 
-    auth_ctx = {
-        "schema_version": "1",
-        **(dict(authorization_context) if authorization_context else {}),
-    }
+    auth_ctx = sanitize_audit_metadata(
+        {"role": authorization_context.get("role")} if authorization_context else {}
+    )
     cleaned_metadata = sanitize_audit_metadata(safe_metadata)
 
     connection.execute(
