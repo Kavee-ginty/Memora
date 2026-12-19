@@ -147,3 +147,31 @@ The test containers, database, network and scanner socket volume were removed.
 - `python tools/contracts/generate_contracts.py --check` passed.
 - Both Docker Compose configurations, the backend image build, `nginx -t`,
   `promtool test rules alerts.test.yml`, and the two CI-plan unit tests passed.
+
+## 7. First-incident alert review and disposition
+
+GitHub reviewer `Kavee-ginty` requested changes on 19 December 2026. All nine
+[CI checks for published head a3c1013](https://github.com/Kavee-ginty/Memora/actions/runs/50461043043)
+passed. The review identified a first-incident detection gap and did not assign
+a severity or record a separate runbook or security approval.
+
+| Review item | Disposition |
+| --- | --- |
+| Single dead letter, open circuit or exhausted AI budget | Fixed in this local changeset. A bounded gauge per incident type exports zero while idle and the Unix timestamp after one event. Detailed labels remain available on the diagnostic counters. |
+| Alert regressions | The exporter tests exercise idle, first event with previously unseen labels and restart. Prometheus fixtures cover a single event after idle and on the first scrape after a stale series, the one-minute hold, resolution at the window boundary and a fresh, idle restart. |
+| Runbook and security sign-off | Pending. The GitHub decision is Changes requested. The alert fix needs re-review after publication. There is no reviewer confirmation that all high and critical findings are closed. |
+| Verified topology | Two API replicas shared one Nginx ingress for per-IP and operation quotas in an isolated local stack. Validated-principal quotas remained per process. The selected deployment must establish whether it needs shared enforcement across different client IPs or multiple ingress nodes. |
+| Staging rollout checks | Scanner signature freshness, collector routing and the designated alert receiver still require checks in staging. The local ClamAV, Jaeger, Grafana and Alertmanager results apply to the sandbox topology. |
+
+The alert gauge is per exporter and resets to zero on startup. A restart alone
+cannot trigger an incident alert. Events lost before a scrape during a process
+restart are outside this in-memory telemetry. Job state and audit records remain
+separate sources of diagnostic evidence.
+
+Local commands passed for this changeset.
+
+- `python -m ruff check backend` and `python -m ruff format --check backend`.
+- `python -m pytest -q backend/tests/test_t23_export.py backend/tests/test_observability_logging_telemetry.py backend/tests/test_security_resilience_and_audit.py` with the database URL unset. 23 passed and the existing PostgreSQL audit case skipped.
+- From `infra/observability`, `promtool check config prometheus.yml` and
+  `promtool test rules alerts.test.yml` using Prometheus v3.5.0.
+- On a disposable pgvector PostgreSQL 16 container, `python -m alembic upgrade head` passed. From `backend`, `python -m pytest tests/test_migrations.py` passed all 15 tests, and `python -m pytest tests --ignore=tests/test_migrations.py` passed 841 with seven skips for absent Physics PDFs. The container was removed.

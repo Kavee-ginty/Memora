@@ -143,6 +143,10 @@ def normalize_route_class(request: Request) -> str:
     return "/other"
 
 
+_INCIDENT_TIMESTAMP = "memora_last_incident_timestamp_seconds"
+_INCIDENT_TYPES = ("dead_lettered_job", "circuit_breaker_open", "ai_budget_exhausted")
+
+
 class TelemetryRegistry:
     """Thread-safe in-process metrics store supporting Prometheus text export."""
 
@@ -168,13 +172,27 @@ class TelemetryRegistry:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._counters: dict[tuple[str, tuple[tuple[str, str], ...]], float] = defaultdict(float)
-        self._gauges: dict[tuple[str, tuple[tuple[str, str], ...]], float] = {}
+        self._gauges: dict[tuple[str, tuple[tuple[str, str], ...]], float] = (
+            self._idle_incident_gauges()
+        )
         self._histograms: dict[tuple[str, tuple[tuple[str, str], ...]], dict[str, Any]] = {}
+
+    @staticmethod
+    def _idle_incident_gauges() -> dict[tuple[str, tuple[tuple[str, str], ...]], float]:
+        return {(_INCIDENT_TIMESTAMP, (("incident", kind),)): 0.0 for kind in _INCIDENT_TYPES}
+
+    def record_incident(self, kind: str) -> None:
+        """Publish a bounded wall-clock timestamp even before the first scrape."""
+        if kind not in _INCIDENT_TYPES:
+            raise ValueError("Unknown alert incident type")
+        with self._lock:
+            self._gauges[(_INCIDENT_TIMESTAMP, (("incident", kind),))] = time.time()
 
     def reset(self) -> None:
         with self._lock:
             self._counters.clear()
             self._gauges.clear()
+            self._gauges.update(self._idle_incident_gauges())
             self._histograms.clear()
 
     def inc_counter(self, name: str, labels: Mapping[str, str], amount: float = 1.0) -> None:
@@ -344,6 +362,8 @@ def record_job_event(
         "terminal_reason": sanitize_label_value(terminal_reason, default="none"),
     }
     REGISTRY.inc_counter("memora_worker_jobs_total", labels)
+    if state == "dead_lettered":
+        REGISTRY.record_incident("dead_lettered_job")
     REGISTRY.observe_histogram(
         "memora_worker_job_attempts",
         {"job_type": labels["job_type"]},
@@ -448,6 +468,8 @@ def record_security_event(
         "limit_category": sanitize_label_value(limit_category, default="none"),
     }
     REGISTRY.inc_counter("memora_security_events_total", labels)
+    if event_type in {"circuit_breaker_open", "ai_budget_exhausted"}:
+        REGISTRY.record_incident(event_type)
     _OTEL_SECURITY_EVENTS.add(1, labels)
 
 

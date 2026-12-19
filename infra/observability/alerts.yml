@@ -31,13 +31,15 @@ groups:
   - name: memora-jobs
     rules:
       - alert: MemoraWorkerDeadLetteredJobs
-        expr: increase(memora_worker_jobs_total{state="dead_lettered"}[15m]) > 0
+        expr: |
+          (time() - memora_last_incident_timestamp_seconds{incident="dead_lettered_job"} < 900)
+          and memora_last_incident_timestamp_seconds{incident="dead_lettered_job"} > 0
         for: 1m
         labels:
           severity: critical
           domain: jobs
         annotations:
-          summary: "Dead-lettered background job detected for {{ $labels.job_type }}"
+          summary: "Dead-lettered background job detected"
           runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#2-dead-letter-queue--stuck-privacy-jobs"
 
       - alert: MemoraWorkerPrivacyDeletionRetryStuck
@@ -137,17 +139,21 @@ groups:
           runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#4-security-abuse-rate-limits--secret-incidents"
 
       - alert: MemoraCircuitBreakerTripped
-        expr: increase(memora_security_events_total{event_type="circuit_breaker_open"}[5m]) > 0
+        expr: |
+          (time() - memora_last_incident_timestamp_seconds{incident="circuit_breaker_open"} < 300)
+          and memora_last_incident_timestamp_seconds{incident="circuit_breaker_open"} > 0
         for: 1m
         labels:
           severity: critical
           domain: security
         annotations:
-          summary: "Provider circuit breaker tripped open for {{ $labels.route_class }}"
+          summary: "Provider circuit breaker tripped open"
           runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#3-circuit-breakers--provider-outages"
 
       - alert: MemoraAiDailyBudgetExhausted
-        expr: increase(memora_security_events_total{event_type="ai_budget_exhausted"}[15m]) > 0
+        expr: |
+          (time() - memora_last_incident_timestamp_seconds{incident="ai_budget_exhausted"} < 900)
+          and memora_last_incident_timestamp_seconds{incident="ai_budget_exhausted"} > 0
         for: 1m
         labels:
           severity: warning

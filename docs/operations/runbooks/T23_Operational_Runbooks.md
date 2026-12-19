@@ -30,7 +30,9 @@ answers, tokens, signed URLs, or database passwords during incident triage.
 
 **Alerts:** `MemoraCircuitBreakerTripped`, `MemoraAiValidationFailureSpike`, `MemoraLearningUncertainOutcomeSpike`, `MemoraAiDailyBudgetExhausted`
 
-1. Identify the tripped provider from `route_class`:
+1. Identify the tripped provider from `route_class` on
+   `memora_security_events_total{event_type="circuit_breaker_open"}`, filtered
+   to the alert's scrape target. The alert itself contains a fixed incident type.
    * `openrouter`: Set `MEMORA_AI_EXTRACTION_ENABLED=false` (kill-switch) or switch `MEMORA_EXTRACTION_PROVIDER=deterministic` to preserve manual-text ingestion while OpenRouter recovers. Core Daily Missions and verified questions remain unaffected.
    * `fcm`: Set `MEMORA_NOTIFICATIONS_ENABLED=false` if Firebase is experiencing prolonged outage; disabled attempts return `provider_disabled` and are recorded as failed. They do not count as sent. Restart the worker after changing configuration.
    * `object_storage`: Check S3 endpoint/bucket health; ingestion uploads/deletions pause safely (`503` / `retry_wait`) without falsely recording deletion proofs.
