@@ -144,7 +144,8 @@ Ingestion configuration keys in `.env` or the platform environment:
 - `MEMORA_INGESTION_ENCRYPTION_KEY`: Base64-encoded 32-byte AES-256-GCM key for manual text encryption.
 - `MEMORA_EXTRACTION_PROVIDER`: `deterministic` (default) or `openrouter`.
 - `MEMORA_OPENROUTER_API_KEY`: API key for OpenRouter model extraction.
-- `MEMORA_OPENROUTER_MODEL`: Model identifier for LLM extraction.
+- `MEMORA_OPENROUTER_MODEL` must match the approved, versioned model ID.
+- `MEMORA_OPENROUTER_EXTRACTION_ROUTE` must contain the reviewed provider, model and privacy reference. See the [gateway runbook](../docs/operations/runbooks/T32_Model_Gateway.md) before enabling remote extraction.
 - `MEMORA_OBJECT_STORAGE_PROVIDER`: `memory` (test/local default) or `s3`.
 - `MEMORA_OBJECT_STORAGE_BUCKET`: Target S3 bucket name for temporary source uploads.
 - `MEMORA_OBJECT_STORAGE_ENDPOINT`: S3 endpoint URL (when using MinIO, Cloudflare R2, etc.).

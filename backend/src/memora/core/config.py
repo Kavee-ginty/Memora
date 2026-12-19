@@ -5,7 +5,7 @@ from ipaddress import ip_address
 from typing import Literal, Self
 from urllib.parse import urlparse
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -27,6 +27,26 @@ def is_local_database_host(host: str) -> bool:
         return False
     mapped = getattr(address, "ipv4_mapped", None)
     return address.is_loopback or address.is_unspecified or bool(mapped and mapped.is_loopback)
+
+
+class ExtractionRoute(BaseModel):
+    """One operator-reviewed model/provider pair. No wildcard or automatic routing."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    model: str = Field(pattern=r"^[a-z0-9_-]+/[a-zA-Z0-9_.-]+$", max_length=64)
+    provider: str = Field(pattern=r"^[a-z0-9-]+$", max_length=48)
+    provider_name: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._-]*$", max_length=48)
+    allow_pdf: bool = False
+    allow_images: bool = False
+    privacy_review: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]+$", max_length=64)
+
+    @model_validator(mode="after")
+    def fixed_model(self) -> Self:
+        if self.model.lower().startswith("openrouter/") or self.model.lower().endswith(
+            ("/auto", "/free", "/latest", "-latest")
+        ):
+            raise ValueError("A fixed extraction model is required")
+        return self
 
 
 class Settings(BaseSettings):
@@ -66,7 +86,8 @@ class Settings(BaseSettings):
     extraction_provider: Literal["deterministic", "openrouter"] = "deterministic"
     openrouter_api_key: SecretStr | None = Field(default=None, repr=False)
     openrouter_model: str | None = None
-    openrouter_timeout_seconds: int = Field(default=60, ge=5, le=300)
+    openrouter_extraction_route: ExtractionRoute | None = None
+    openrouter_timeout_seconds: int = Field(default=60, ge=5, le=90)
     upload_max_files: int = Field(default=5, ge=1, le=20)
     upload_max_bytes: int = Field(default=25 * 1024 * 1024, ge=1024)
     upload_grant_ttl_seconds: int = Field(default=900, ge=60, le=86400)
@@ -217,38 +238,35 @@ class Settings(BaseSettings):
             if len(decoded_ing) != 32:
                 raise ValueError("MEMORA_INGESTION_ENCRYPTION_KEY must decode to exactly 32 bytes")
 
-        if self.environment in {"staging", "production"}:
-            if self.extraction_provider == "openrouter":
-                if (
-                    not self.openrouter_api_key
-                    or not self.openrouter_api_key.get_secret_value().strip()
-                ):
-                    raise ValueError(
-                        "MEMORA_OPENROUTER_API_KEY is required when "
-                        "MEMORA_EXTRACTION_PROVIDER is openrouter"
-                    )
-                if not self.openrouter_model or not self.openrouter_model.strip():
-                    raise ValueError(
-                        "MEMORA_OPENROUTER_MODEL is required when "
-                        "MEMORA_EXTRACTION_PROVIDER is openrouter"
-                    )
-            if self.notification_provider == "fcm":
-                if not self.fcm_project_id or not self.fcm_project_id.strip():
-                    raise ValueError(
-                        "MEMORA_FCM_PROJECT_ID is required when MEMORA_NOTIFICATION_PROVIDER is fcm"
-                    )
-                has_sa = bool(
-                    (
-                        self.fcm_service_account_json
-                        and self.fcm_service_account_json.get_secret_value().strip()
-                    )
-                    or (self.fcm_service_account_file and self.fcm_service_account_file.strip())
+        if self.extraction_provider == "openrouter" and self.ai_extraction_enabled:
+            if (
+                not self.openrouter_api_key
+                or not self.openrouter_api_key.get_secret_value().strip()
+            ):
+                raise ValueError("MEMORA_OPENROUTER_API_KEY is required for extraction")
+            if not self.openrouter_model:
+                raise ValueError("MEMORA_OPENROUTER_MODEL is required for extraction")
+            route = self.openrouter_extraction_route
+            if route is None or route.model != self.openrouter_model:
+                raise ValueError("MEMORA_OPENROUTER_EXTRACTION_ROUTE must approve this model")
+
+        if self.environment in {"staging", "production"} and self.notification_provider == "fcm":
+            if not self.fcm_project_id or not self.fcm_project_id.strip():
+                raise ValueError(
+                    "MEMORA_FCM_PROJECT_ID is required when MEMORA_NOTIFICATION_PROVIDER is fcm"
                 )
-                if not has_sa:
-                    raise ValueError(
-                        "FCM service-account credentials are required when "
-                        "MEMORA_NOTIFICATION_PROVIDER is fcm"
-                    )
+            has_sa = bool(
+                (
+                    self.fcm_service_account_json
+                    and self.fcm_service_account_json.get_secret_value().strip()
+                )
+                or (self.fcm_service_account_file and self.fcm_service_account_file.strip())
+            )
+            if not has_sa:
+                raise ValueError(
+                    "FCM service-account credentials are required when "
+                    "MEMORA_NOTIFICATION_PROVIDER is fcm"
+                )
 
         for origin in self.cors_allowed_origins:
             stripped = origin.strip()
