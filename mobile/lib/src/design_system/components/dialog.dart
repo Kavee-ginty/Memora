@@ -52,7 +52,10 @@ class MemoraDialog extends StatelessWidget {
                 Align(alignment: Alignment.centerLeft, child: icon!),
                 const SizedBox(height: MemoraSpacing.space16),
               ],
-              Text(title, style: MemoraTypography.sectionTitle),
+              Semantics(
+                header: true,
+                child: Text(title, style: MemoraTypography.sectionTitle),
+              ),
               const SizedBox(height: MemoraSpacing.space12),
               Text(
                 message,
@@ -61,31 +64,48 @@ class MemoraDialog extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: MemoraSpacing.space24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: <Widget>[
-                  if (secondaryActionLabel != null) ...<Widget>[
-                    Expanded(
-                      child: MemoraButton(
-                        label: secondaryActionLabel!,
-                        variant: MemoraButtonVariant.tertiary,
-                        onPressed:
-                            onSecondaryAction ??
-                            () => Navigator.of(context).pop(false),
-                      ),
-                    ),
-                    const SizedBox(width: MemoraSpacing.space12),
-                  ],
-                  Expanded(
-                    child: MemoraButton(
-                      label: primaryActionLabel,
-                      variant: isDestructive
-                          ? MemoraButtonVariant.destructive
-                          : MemoraButtonVariant.primary,
-                      onPressed: onPrimaryAction,
-                    ),
-                  ),
-                ],
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final stackVertically =
+                      constraints.maxWidth < 280 ||
+                      MediaQuery.textScalerOf(context).scale(16) >= 24;
+                  final secondary = secondaryActionLabel != null
+                      ? MemoraButton(
+                          label: secondaryActionLabel!,
+                          variant: MemoraButtonVariant.tertiary,
+                          onPressed:
+                              onSecondaryAction ??
+                              () => Navigator.of(context).pop(false),
+                        )
+                      : null;
+                  final primary = MemoraButton(
+                    label: primaryActionLabel,
+                    variant: isDestructive
+                        ? MemoraButtonVariant.destructive
+                        : MemoraButtonVariant.primary,
+                    onPressed: onPrimaryAction,
+                  );
+                  if (stackVertically && secondary != null) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        primary,
+                        const SizedBox(height: MemoraSpacing.space8),
+                        secondary,
+                      ],
+                    );
+                  }
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: <Widget>[
+                      if (secondary != null) ...<Widget>[
+                        Expanded(child: secondary),
+                        const SizedBox(width: MemoraSpacing.space12),
+                      ],
+                      Expanded(child: primary),
+                    ],
+                  );
+                },
               ),
             ],
           ),

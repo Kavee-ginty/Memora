@@ -7,6 +7,10 @@ abstract final class MemoraColors {
   static const Color brandAqua = Color(0xFF00E1FF);
   static const Color brandBlue = Color(0xFF067FFF);
 
+  /// Accessible blue for interactive text, links, essential icons and progress
+  /// fills on light/ocean surfaces (WCAG 2.2 AA: >= 6.21:1 on ocean, 7.34:1 on canvas).
+  static const Color actionText = Color(0xFF0056A3);
+
   // Surface tokens
   static const Color surfaceCanvas = Color(0xFFFFFFFF);
   static const Color surfaceSoft = Color(0xFFF5F9FF);
@@ -21,6 +25,13 @@ abstract final class MemoraColors {
 
   // Border & divider tokens
   static const Color borderDefault = Color(0xFFAACFEA);
+
+  /// Accessible non-text boundary for inputs and resting controls where the
+  /// border identifies the interactive area (WCAG 2.2 SC 1.4.11: >= 4.73:1 on ocean).
+  static const Color controlBorder = Color(0xFF4A6B88);
+
+  /// Neutral track behind progress indicators paired with [actionText] fill (5.20:1).
+  static const Color progressTrack = Color(0xFFC4DCF2);
 
   // Control tokens
   static const Color controlRest = Color(0xFF86BBE7);

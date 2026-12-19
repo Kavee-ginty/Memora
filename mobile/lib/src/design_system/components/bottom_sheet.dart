@@ -67,7 +67,13 @@ class MemoraBottomSheet extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          Text(title, style: MemoraTypography.sectionTitle),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              style: MemoraTypography.sectionTitle,
+                            ),
+                          ),
                           if (subtitle != null) ...<Widget>[
                             const SizedBox(height: MemoraSpacing.space4),
                             Text(subtitle!, style: MemoraTypography.metadata),

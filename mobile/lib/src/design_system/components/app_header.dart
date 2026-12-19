@@ -228,7 +228,7 @@ class MemoraHeader extends StatelessWidget implements PreferredSizeWidget {
                       Icon(
                         Icons.menu,
                         size: 22,
-                        color: MemoraColors.brandPrimary,
+                        color: MemoraColors.actionText,
                       ),
                       SizedBox(width: MemoraSpacing.space8),
                       Text('Menu', style: MemoraTypography.button),
