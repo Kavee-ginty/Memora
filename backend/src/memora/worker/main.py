@@ -18,7 +18,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Engine, text
 
 from memora.core.config import get_settings
-from memora.core.logging import configure_logging, log_context
+from memora.core.logging import configure_logging, correlation_id, log_context
 from memora.core.telemetry import record_job_event, telemetry_span
 from memora.db.runtime import database_engine
 from memora.modules.engagement.constants import ENGAGEMENT_JOB_TYPE
@@ -153,9 +153,7 @@ def process_next_job(
         log_context(
             job_id=str(job_id),
             job_type=job_type,
-            correlation_id=str(payload.get("correlation_id"))
-            if isinstance(payload, dict) and payload.get("correlation_id")
-            else None,
+            correlation_id=correlation_id(payload if isinstance(payload, dict) else {}),
         ),
         telemetry_span("worker.job", job_type=job_type, attempt=attempt),
     ):

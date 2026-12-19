@@ -254,3 +254,14 @@ def configure_logging(
     for existing in logging.root.manager.loggerDict.values():
         if isinstance(existing, logging.Logger) and existing.name.startswith("memora"):
             existing.disabled = False
+
+
+def correlation_id(payload: dict[str, Any] | None = None) -> str:
+    """Carry only UUIDs across durable boundaries, including retry deliveries."""
+    from uuid import UUID, uuid4
+
+    source = current_log_context() if payload is None else payload
+    try:
+        return str(UUID(str(source.get("correlation_id"))))
+    except ValueError:
+        return str(uuid4())

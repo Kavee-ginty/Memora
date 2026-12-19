@@ -199,7 +199,7 @@ _BACKLOG_ENQUEUE_QUERY = text(
         :now,
         jsonb_build_object(
             'schema_version', CAST(:schema_version AS text),
-            'outbox_event_id', e.id
+            'outbox_event_id', e.id, 'correlation_id', e.correlation_id
         )
     FROM outbox_events e
     WHERE e.event_type = ANY(CAST(:source_event_types AS text[]))

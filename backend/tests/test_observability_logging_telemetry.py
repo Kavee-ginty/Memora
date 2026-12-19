@@ -310,3 +310,17 @@ def test_worker_histogram_observes_both_sides_of_alert_threshold():
     output = registry.render_prometheus_text()
     assert 'le="120000.0"} 1' in output
     assert 'le="180000.0"} 2' in output
+
+
+def test_job_correlation_keeps_request_uuid_across_retries():
+    from uuid import UUID, uuid4
+
+    from memora.core.logging import correlation_id, log_context
+
+    original = str(uuid4())
+    with log_context(correlation_id=original):
+        job = {"correlation_id": correlation_id()}
+    for _ in range(2):
+        with log_context(correlation_id=correlation_id(job)):
+            assert correlation_id() == original
+    assert UUID(correlation_id({"correlation_id": "not-a-uuid"}))

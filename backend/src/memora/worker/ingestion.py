@@ -19,7 +19,7 @@ from sqlalchemy import Connection, Engine, text
 
 from memora.api.errors import ApiError
 from memora.core.config import Settings
-from memora.core.logging import log_context
+from memora.core.logging import correlation_id, log_context
 from memora.core.telemetry import record_job_event, telemetry_span
 from memora.modules.ingestion.constants import (
     CANDIDATE_SCHEMA_VERSION,
@@ -77,7 +77,11 @@ class IngestionWorker:
         job_type = str(job["job_type"])
         attempt = int(job["attempt_count"])
         with (
-            log_context(job_id=str(job["id"]), job_type=job_type),
+            log_context(
+                job_id=str(job["id"]),
+                job_type=job_type,
+                correlation_id=correlation_id(job.get("payload") or {}),
+            ),
             telemetry_span("worker.ingestion_job", job_type=job_type, attempt=attempt),
         ):
             record_job_event(job_type=job_type, state="leased", attempt=attempt)
@@ -448,11 +452,12 @@ class IngestionWorker:
                     ) VALUES (
                         :event_key, 'learning_update', CAST(:update_id AS uuid),
                         'ingestion.verification_required', 1,
-                        CAST(:payload AS jsonb), gen_random_uuid(), 'pending'
+                        CAST(:payload AS jsonb), CAST(:correlation AS uuid), 'pending'
                     )
                     """
                 ),
                 {
+                    "correlation": correlation_id(),
                     # Attempt-scoped: a re-extraction round legitimately
                     # re-emits for the same update; the notification worker's
                     # per-resource dispatch dedupe keeps pushes consume-once.

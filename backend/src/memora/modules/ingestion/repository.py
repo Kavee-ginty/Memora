@@ -16,6 +16,7 @@ from sqlalchemy import Connection, Engine, text
 
 from memora.api.errors import ApiError
 from memora.api.security import AuthContext
+from memora.core.logging import correlation_id
 from memora.modules.ingestion.constants import (
     CandidateStatus,
     DeletionStatus,
@@ -1314,7 +1315,7 @@ class IngestionRepository:
                 "owner_user_id": owner_user_id,
                 "resource_id": resource_id,
                 "dedupe_key": f"delete_upload:{resource_id}",
-                "payload": json.dumps({"schema_version": "1"}),
+                "payload": json.dumps({"schema_version": "1", "correlation_id": correlation_id()}),
             },
         )
 
@@ -1346,7 +1347,9 @@ class IngestionRepository:
                 "resource_type": resource_type,
                 "resource_id": resource_id,
                 "dedupe_key": dedupe_key,
-                "payload": json.dumps(payload or {"schema_version": "1"}),
+                "payload": json.dumps(
+                    {**(payload or {"schema_version": "1"}), "correlation_id": correlation_id()}
+                ),
             },
         )
 

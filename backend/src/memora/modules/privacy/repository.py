@@ -328,6 +328,7 @@ class PrivacyRepository:
                     "payload": json.dumps(
                         {
                             "schema_version": "1",
+                            "correlation_id": correlation_id(),
                             "request_id": str(request_id),
                             "user_id": str(user_id),
                             "format": format_choice,
@@ -559,6 +560,7 @@ class PrivacyRepository:
                     "payload": json.dumps(
                         {
                             "schema_version": "1",
+                            "correlation_id": correlation_id(),
                             "request_id": str(request_id),
                             "user_id": str(user_id),
                         }
