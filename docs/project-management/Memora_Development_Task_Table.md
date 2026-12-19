@@ -57,8 +57,8 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T22 | Offline sync and idempotency hardening | **Done** | Ginodh | 6 | T09, T13, T07 | `task/T22-offline-idempotency` | Cross-platform |
 | T23 | Observability and security hardening | **In Progress** | Dima | 5 | T02, T09, T13, T17, T20 | `task/T23-security-observability` | Platform |
 | T24 | Verified Physics pilot content | **Done** | Neleesha | 6 | T08, T12 | `task/T24-physics-content` | Academic content |
-| T25 | API contract and authorization tests | **Review** | Ginodh | 5 | T09, T13, T15, T17, T20 | `task/T25-api-auth-tests` | QA and backend |
-| T26 | Cross-feature end-to-end integration | Blocked | - | 6 | T10, T14, T16, T18, T19, T21, T22, T25 | `task/T26-e2e-integration` | Integration |
+| T25 | API contract and authorization tests | **Done** | Ginodh | 5 | T09, T13, T15, T17, T20 | `task/T25-api-auth-tests` | QA and backend |
+| T26 | Cross-feature end-to-end integration | **Ready** | - | 6 | T10, T14, T16, T18, T19, T21, T22, T25 | `task/T26-e2e-integration` | Integration |
 | T27 | Accessibility and visual QA | **Ready** | - | 5 | T10, T14, T16, T18, T19, T21 | `task/T27-accessibility-visual-qa` | QA and mobile |
 | T28 | Load security and failure testing | Blocked | - | 5 | T23, T26 | `task/T28-load-security-tests` | QA and platform |
 | T29 | Staging release and UAT | Blocked | - | 4 | T24, T26, T27, T28 | `task/T29-staging-uat` | Release |
@@ -363,12 +363,12 @@ gaps and the limits on source verification and redistribution.
 ## 7 Current next action
 
 T01-T22 and T24 are Done. T23 (Dima) is In Progress.
-T25 (Ginodh) is in [Review](../evidence/T25_API_Contract_Evidence.md).
-T27 is Ready. T26 and T28-T31 are Blocked.
+T25 (Ginodh) is Done after [PR #69](https://github.com/Kavee-ginty/Memora/pull/69) merged at `6379ce0`. See [test evidence](../evidence/T25_API_Contract_Evidence.md).
+T26 and T27 are Ready. T28-T31 are Blocked.
 
 T10 ([PR #50](https://github.com/Kavee-ginty/Memora/pull/50)) and
 T19 ([PR #55](https://github.com/Kavee-ginty/Memora/pull/55)) are Done.
-All six T27 dependencies are complete. T26 still requires T25.
+All eight T26 dependencies and all six T27 dependencies are complete.
 
 T22 completed in [PR #66](https://github.com/Kavee-ginty/Memora/pull/66)
 at [0f1edb2](https://github.com/Kavee-ginty/Memora/commit/0f1edb21e6625826ade4c6c83e8a89e8972027fc).
