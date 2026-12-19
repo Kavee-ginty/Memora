@@ -159,7 +159,45 @@ class _Flow extends ConsumerStatefulWidget {
   ConsumerState<_Flow> createState() => _FlowState();
 }
 
-class _FlowState extends ConsumerState<_Flow> {
+class _FlowState extends ConsumerState<_Flow> with WidgetsBindingObserver {
+  Timer? _recovery;
+  String? _retryItem;
+  int _attempts = 0;
+
+  void _scheduleRecovery(MissionState state) {
+    _recovery?.cancel();
+    if (!state.pending || state.busy || !controller.canReconnect) return;
+    if (_retryItem != state.item?.id) {
+      _attempts = 0;
+      _retryItem = state.item?.id;
+    }
+    if (_attempts >= 3) return;
+    _recovery = Timer(Duration(seconds: 3 << _attempts), () {
+      if (!mounted ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
+      _attempts++;
+      unawaited(controller.reconnect());
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        ref.read(missionProvider(widget.access)).pending) {
+      unawaited(controller.reconnect());
+    }
+  }
+
+  @override
+  void dispose() {
+    _recovery?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   bool get explaining => widget.path.endsWith('/explanation');
   String get base => '/missions/${widget.access.id}';
   MissionController get controller =>
@@ -176,6 +214,7 @@ class _FlowState extends ConsumerState<_Flow> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         controller.load(
@@ -257,7 +296,10 @@ class _FlowState extends ConsumerState<_Flow> {
       return;
     }
     if (state.busy && state.pending) return;
-    if (state.item == null || state.pending || state.feedback != null) {
+    if (state.offline ||
+        state.item == null ||
+        state.pending ||
+        state.feedback != null) {
       home();
       return;
     }
@@ -288,7 +330,10 @@ class _FlowState extends ConsumerState<_Flow> {
   Widget build(BuildContext context) {
     final provider = missionProvider(widget.access);
     final s = ref.watch(provider);
-    ref.listen(provider, (_, next) => _navigate(next));
+    ref.listen(provider, (_, next) {
+      _scheduleRecovery(next);
+      _navigate(next);
+    });
     final item = s.item;
     final result = s.results;
     final manifest = s.manifest;
@@ -402,7 +447,10 @@ class _FlowState extends ConsumerState<_Flow> {
                       IconButton(
                         tooltip: isExplanation
                             ? 'Back to feedback'
-                            : item != null && feedback == null && !s.pending
+                            : item != null &&
+                                  feedback == null &&
+                                  !s.pending &&
+                                  !s.offline
                             ? 'Pause mission'
                             : 'Back to Home',
                         onPressed: () => _exit(s),
@@ -410,6 +458,7 @@ class _FlowState extends ConsumerState<_Flow> {
                           item != null &&
                                   !isExplanation &&
                                   feedback == null &&
+                                  !s.offline &&
                                   !s.pending
                               ? Icons.pause_circle_outline
                               : Icons.arrow_back,
@@ -421,7 +470,10 @@ class _FlowState extends ConsumerState<_Flow> {
                           style: MemoraTypography.cardTitle,
                         ),
                       ),
-                      if (item != null && !isExplanation && !s.pending)
+                      if (item != null &&
+                          !isExplanation &&
+                          !s.pending &&
+                          !s.offline)
                         IconButton(
                           tooltip: 'Report question',
                           onPressed: s.busy || s.reported
@@ -431,6 +483,14 @@ class _FlowState extends ConsumerState<_Flow> {
                         ),
                     ],
                   ),
+                  if (s.offline && !s.pending)
+                    Semantics(
+                      liveRegion: true,
+                      child: const Text(
+                        'Offline · Saved question. Results will sync when you reconnect.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   if (s.reported)
                     Semantics(
                       liveRegion: true,

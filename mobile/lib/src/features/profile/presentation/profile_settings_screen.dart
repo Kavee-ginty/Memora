@@ -243,7 +243,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
         oldWidget.state.phase != ProfilePhase.failed) {
       // The controller retains the failed logical save for Retry. The switches
       // show the confirmed settings while that save is unresolved.
-      _accessibility = widget.confirmed.preferences.fields.accessibility;
+      _accessibility =
+          widget.state.applied ??
+          widget.confirmed.preferences.fields.accessibility;
     }
     if (widget.state.failure?.fields.isNotEmpty == true &&
         widget.state.failure != oldWidget.state.failure &&
@@ -260,7 +262,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _timezone.text = _section == SettingsSection.profile
         ? fields.timezone
         : _notifications.timezone;
-    _accessibility = widget.confirmed.preferences.fields.accessibility;
+    _accessibility =
+        widget.state.applied ??
+        widget.confirmed.preferences.fields.accessibility;
     _invalid = false;
     _canRetrySave = false;
     _formRevision++;
@@ -374,7 +378,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     SettingsSection.notifications =>
       _notificationDraft != widget.confirmed.preferences.fields.notifications,
     SettingsSection.accessibility =>
-      _accessibility != widget.confirmed.preferences.fields.accessibility,
+      _accessibility !=
+          (_controller.queuedAccessibility ??
+              widget.confirmed.preferences.fields.accessibility),
   };
 
   Future<void> _save() async {

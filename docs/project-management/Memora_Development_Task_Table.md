@@ -42,7 +42,7 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T07 | Auth bootstrap mobile and guarded routes | **Done** | Ginodh | 5 | T03, T05, T06 | `task/T07-mobile-auth-routes` | Mobile navigation |
 | T08 | Curriculum and knowledge graph seed | **Done** | Dima | 5 | T04, T05 | `task/T08-curriculum-graph` | Data and knowledge |
 | T09 | Learning ingestion backend | **Done** | Dasun | 7 | T05, T06, T08 | `task/T09-ingestion-backend` | API and worker |
-| T10 | Learning ingestion mobile | **Review** | Dasun | 6 | T07, T09 | `task/T10-ingestion-mobile` | Mobile feature |
+| T10 | Learning ingestion mobile | **Done** | Dasun | 6 | T07, T09 | `task/T10-ingestion-mobile` | Mobile feature |
 | T11 | Memory engine v1 | **Done** | Dasun | 7 | T08 | `task/T11-memory-engine` | Learning engine |
 | T12 | Question bank and grading backend | **Done** | Neleesha | 7 | T08, T05 | `task/T12-questions-grading` | Backend learning |
 | T13 | Mission assembly and completion backend | **Done** | Ginodh | 7 | T06, T11, T12 | `task/T13-mission-backend` | Backend learning |
@@ -51,15 +51,15 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T16 | Progress mobile experience | **Done** | Ginodh | 5 | T07, T15 | `task/T16-progress-mobile` | Mobile feature |
 | T17 | Profile preferences and notifications backend | **Done** | Harsha | 4 | T06 | `task/T17-profile-backend` | Backend account |
 | T18 | Profile and settings mobile | **Done** | Codex | 4 | T07, T17 | `task/T18-profile-mobile` | Mobile feature |
-| T19 | Push notifications and deep links | **Review** | - | 4 | T07, T17 | `task/T19-push-deep-links` | Mobile and backend |
+| T19 | Push notifications and deep links | **Done** | Dasun | 4 | T07, T17 | `task/T19-push-deep-links` | Mobile and backend |
 | T20 | Privacy export and deletion backend | **Done** | Dima | 5 | T06, T04 | `task/T20-privacy-backend` | Backend privacy |
 | T21 | Privacy mobile experience | **Done** | Neleesha Peiris | 3 | T07, T20 | `task/T21-privacy-mobile` | Mobile feature |
-| T22 | Offline sync and idempotency hardening | **Ready** | - | 6 | T09, T13, T07 | `task/T22-offline-idempotency` | Cross-platform |
-| T23 | Observability and security hardening | **Ready** | - | 5 | T02, T09, T13, T17, T20 | `task/T23-security-observability` | Platform |
+| T22 | Offline sync and idempotency hardening | **Review** | Ginodh | 6 | T09, T13, T07 | `task/T22-offline-idempotency` | Cross-platform |
+| T23 | Observability and security hardening | **In Progress** | Dima | 5 | T02, T09, T13, T17, T20 | `task/T23-security-observability` | Platform |
 | T24 | Verified Physics pilot content | **Done** | Neleesha | 6 | T08, T12 | `task/T24-physics-content` | Academic content |
 | T25 | API contract and authorization tests | **Ready** | - | 5 | T09, T13, T15, T17, T20 | `task/T25-api-auth-tests` | QA and backend |
 | T26 | Cross-feature end-to-end integration | Blocked | - | 6 | T10, T14, T16, T18, T19, T21, T22, T25 | `task/T26-e2e-integration` | Integration |
-| T27 | Accessibility and visual QA | Blocked | - | 5 | T10, T14, T16, T18, T19, T21 | `task/T27-accessibility-visual-qa` | QA and mobile |
+| T27 | Accessibility and visual QA | **Ready** | - | 5 | T10, T14, T16, T18, T19, T21 | `task/T27-accessibility-visual-qa` | QA and mobile |
 | T28 | Load security and failure testing | Blocked | - | 5 | T23, T26 | `task/T28-load-security-tests` | QA and platform |
 | T29 | Staging release and UAT | Blocked | - | 4 | T24, T26, T27, T28 | `task/T29-staging-uat` | Release |
 | T30 | Pilot fixes and release candidate | Blocked | - | 5 | T29 | `task/T30-release-candidate` | Repository-wide |
@@ -362,13 +362,15 @@ gaps and the limits on source verification and redistribution.
 
 ## 7 Current next action
 
-T01-T09, T11-T18, T20-T21 and T24 are Done.
-T22, T23 and T25 are Ready. T10 and T19 are in Review. T26-T31 are Blocked.
+T01-T21 and T24 are Done. T22 (Ginodh) is in [Review](../evidence/T22_Offline_Sync_Evidence.md). T23 (Dima) is In Progress.
+T25 and T27 are Ready. T26 and T28-T31 are Blocked.
+
+T10 ([PR #50](https://github.com/Kavee-ginty/Memora/pull/50)) and
+T19 ([PR #55](https://github.com/Kavee-ginty/Memora/pull/55)) are Done.
+All six T27 dependencies are complete. T26 still requires T22 and T25.
 
 The four merged tasks were checked against [develop CI](https://github.com/Kavee-ginty/Memora/actions/runs/47637812525)
-at `2e82e3f`. All four have completed prerequisites. Rechecking successors
-after T16 left T26 waiting for T10, T19, T22 and T25, T27 waiting for
-T10 and T19, and T29 waiting for T26, T27 and T28.
+at `2e82e3f`. All four have completed prerequisites.
 
 T16 completed in [PR #64](https://github.com/Kavee-ginty/Memora/pull/64)
 at [2b458f0](https://github.com/Kavee-ginty/Memora/commit/2b458f0a4fcb059729f962d73812a283492c8e67).
@@ -406,8 +408,7 @@ T21 completed through pull request #49, merged into `develop` at `d387506`. All
 required CI checks passed, and the real T20 PostgreSQL/durable-worker privacy
 contracts passed locally. The repository owner accepted the missing Android
 manual-device record as an approved deviation; T27 retains that full
-accessibility/device sweep. T26 and T27 remain Blocked by their other incomplete
-dependencies.
+accessibility/device sweep. At that merge, T26 and T27 were still Blocked.
 
 T20 completed through pull request #38, merged into `develop` at `a243e79`. All required CI checks passed. At that merge, T21 became Ready and T23 and T25 were still Blocked.
 

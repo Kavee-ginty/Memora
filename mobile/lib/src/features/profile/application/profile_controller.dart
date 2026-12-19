@@ -72,6 +72,19 @@ class ProfileController extends StateNotifier<ProfileState> {
   bool _needsConflictRead = false;
   ({Object payload, String key})? _operation;
   Timer? _retryTimer;
+  Timer? _syncTimer;
+  PendingAccessibility? _pending;
+  int _syncAttempts = 0;
+
+  void _scheduleSync() {
+    _syncTimer?.cancel();
+    if (_pending == null || _syncAttempts >= 3) return;
+    _syncTimer = Timer(Duration(seconds: 3 << _syncAttempts), () {
+      _syncAttempts++;
+      unawaited(reload());
+    });
+  }
+
   DateTime? _retryAt;
   Future<void> Function()? _retry;
 
@@ -147,6 +160,11 @@ class ProfileController extends StateNotifier<ProfileState> {
 
   Future<void> _clearCache(String userId) async {
     try {
+      await cache.queue(userId, null);
+    } catch (_) {
+      // Still clear the confirmed profile.
+    }
+    try {
       await cache.storage.clearProfileCache(userId);
     } catch (_) {
       // In-memory state is already isolated by account and generation.
@@ -155,6 +173,9 @@ class ProfileController extends StateNotifier<ProfileState> {
 
   void _reset() {
     _generation++;
+    _syncTimer?.cancel();
+    _pending = null;
+    _syncAttempts = 0;
     _startupAccount = null;
     _busy = false;
     _operation = null;
@@ -179,6 +200,9 @@ class ProfileController extends StateNotifier<ProfileState> {
     }
     try {
       if (restore) {
+        final queued = await cache.pending(access.session.userId);
+        if (!_current(generation)) return;
+        if (queued?.owner == access.owner) _pending = queued;
         final cached = await cache.read(access);
         if (!_current(generation)) return;
         if (cached != null) {
@@ -189,6 +213,32 @@ class ProfileController extends StateNotifier<ProfileState> {
       }
       final result = await repository.load(access);
       if (!_current(generation)) return;
+      final pending = _pending;
+      if (pending != null) {
+        final same = result.preferences.fields.accessibility == pending.draft;
+        if (!same && result.preferences.version == pending.version) {
+          _operation = (
+            payload: (
+              SettingsSection.accessibility,
+              pending.version,
+              pending.draft,
+            ),
+            key: pending.key,
+          );
+          _publish(result, ProfilePhase.loading);
+          _busy = false;
+          await saveAccessibility(pending.draft);
+          return;
+        }
+        await cache
+            .queue(access.session.userId, null)
+            .catchError((Object _) {});
+        if (!_current(generation)) return;
+        _pending = null;
+        _syncTimer?.cancel();
+        _operation = null;
+        _needsConflictRead = !same;
+      }
       final phase = _needsConflictRead
           ? ProfilePhase.conflict
           : ProfilePhase.ready;
@@ -196,7 +246,10 @@ class ProfileController extends StateNotifier<ProfileState> {
       _retry = null;
       await _confirm(access, generation, result, phase, section: section);
     } on ProfileFailure catch (failure) {
-      if (_current(generation)) await _fail(failure, section, () => reload());
+      if (_current(generation)) {
+        if (failure.code == 'disconnected') _scheduleSync();
+        await _fail(failure, section, () => reload());
+      }
     } finally {
       if (_current(generation)) _busy = false;
     }
@@ -211,7 +264,7 @@ class ProfileController extends StateNotifier<ProfileState> {
       failure: state.failure,
       cached: state.cached,
       waitingToRetry: state.waitingToRetry,
-      applied: value,
+      applied: value ?? _pending?.draft,
       cacheWriteFailed: state.cacheWriteFailed,
       reconciling: state.reconciling,
     );
@@ -245,24 +298,67 @@ class ProfileController extends StateNotifier<ProfileState> {
     unchanged: (before) => before.preferences.fields.notifications == draft,
   );
 
-  Future<void> saveAccessibility(AccessibilitySettings draft) => _save(
-    SettingsSection.accessibility,
-    draft,
-    (access, before, key) async => (
-      profile: before.profile,
-      preferences: await repository.savePreferences(
-        access,
-        before.preferences,
-        (
-          notifications: before.preferences.fields.notifications,
-          accessibility: draft,
+  AccessibilitySettings? get queuedAccessibility => _pending?.draft;
+
+  Future<void> saveAccessibility(AccessibilitySettings draft) async {
+    final access = _access;
+    final confirmed = state.confirmed;
+    if (_pending != null &&
+        access != null &&
+        confirmed != null &&
+        draft == confirmed.preferences.fields.accessibility) {
+      if (_busy) return;
+      final generation = _generation;
+      _busy = true;
+      try {
+        await cache.queue(access.session.userId, null);
+        if (!_current(generation)) return;
+        _pending = null;
+        _syncTimer?.cancel();
+        _operation = null;
+        _retry = null;
+        _publish(
+          confirmed,
+          ProfilePhase.saved,
+          section: SettingsSection.accessibility,
+          cached: state.cached,
+        );
+      } catch (_) {
+        if (_current(generation)) {
+          await _fail(
+            const ProfileFailure(
+              'storage_error',
+              'Could not save on this device. Try again.',
+              retryable: true,
+            ),
+            SettingsSection.accessibility,
+            () => saveAccessibility(draft),
+          );
+        }
+      } finally {
+        if (_current(generation)) _busy = false;
+      }
+      return;
+    }
+    await _save(
+      SettingsSection.accessibility,
+      draft,
+      (access, before, key) async => (
+        profile: before.profile,
+        preferences: await repository.savePreferences(
+          access,
+          before.preferences,
+          (
+            notifications: before.preferences.fields.notifications,
+            accessibility: draft,
+          ),
+          key,
         ),
-        key,
       ),
-    ),
-    unchanged: (before) => before.preferences.fields.accessibility == draft,
-    applied: draft,
-  );
+      unchanged: (before) => before.preferences.fields.accessibility == draft,
+      applied: draft,
+    );
+  }
 
   Future<void> _save(
     SettingsSection section,
@@ -300,7 +396,35 @@ class ProfileController extends StateNotifier<ProfileState> {
       applied: applied,
     );
     try {
+      if (applied != null) {
+        final pending = (
+          owner: access.owner,
+          version: version,
+          key: key,
+          draft: applied,
+        );
+        try {
+          await cache.queue(access.session.userId, pending);
+        } catch (_) {
+          throw const ProfileFailure(
+            'storage_error',
+            'Could not save on this device. Try again.',
+            retryable: true,
+          );
+        }
+        if (!_current(generation)) return;
+        if (_pending?.key != key) _syncAttempts = 0;
+        _pending = pending;
+      }
       final result = await mutation(access, before, key);
+      if (!_current(generation)) return;
+      if (applied != null) {
+        _pending = null;
+        _syncTimer?.cancel();
+        await cache
+            .queue(access.session.userId, null)
+            .catchError((Object _) {});
+      }
       if (!_current(generation)) return;
       _operation = null;
       _retry = null;
@@ -313,6 +437,27 @@ class ProfileController extends StateNotifier<ProfileState> {
       );
     } on ProfileFailure catch (failure) {
       if (!_current(generation)) return;
+      if (applied != null && _pending?.key == key) {
+        if (failure.code == 'disconnected') {
+          _scheduleSync();
+          await _fail(
+            const ProfileFailure(
+              'sync_pending',
+              'Saved on this device. Waiting to sync.',
+              retryable: true,
+            ),
+            section,
+            () => reload(),
+          );
+          return;
+        }
+        _pending = null;
+        _syncTimer?.cancel();
+        await cache
+            .queue(access.session.userId, null)
+            .catchError((Object _) {});
+        if (!_current(generation)) return;
+      }
       if (!failure.retryable) _operation = null;
       if (failure.code == 'version_conflict') {
         _needsConflictRead = true;
@@ -422,7 +567,7 @@ class ProfileController extends StateNotifier<ProfileState> {
       failure: failure,
       cached: cached,
       waitingToRetry: _throttled,
-      applied: applied,
+      applied: applied ?? _pending?.draft,
       cacheWriteFailed: cacheWriteFailed,
       reconciling: _needsConflictRead,
     );
@@ -431,6 +576,7 @@ class ProfileController extends StateNotifier<ProfileState> {
   @override
   void dispose() {
     _retryTimer?.cancel();
+    _syncTimer?.cancel();
     super.dispose();
   }
 }
