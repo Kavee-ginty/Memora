@@ -67,6 +67,15 @@ Critical defects found and fixed in T27:
    static lower-opacity halo when `disableAnimations` is true; skeletons,
    route transitions and onboarding indicators already stopped animating in
    reduced-motion mode (covered by existing tests and re-asserted in T27).
+8. **Onboarding 200% text overlap and persistent scroll.** During emulator
+   pre-sweep at 200% system font, the step-1 curve axis `Wrap` with
+   `spaceBetween` shrink-wrapped so `Learn` and `Time passes →` overlapped as
+   `LearnTime passes →`. The `Wrap` is now full-width with run spacing. Moving
+   between onboarding steps also retained the previous scroll offset, opening
+   steps 2 and 3 mid-scroll with the visual card clipped; the scroll view is
+   now keyed per step so each step starts at the top. Both behaviours have
+   regression tests in `onboarding_screen_test.dart`, and the
+   `onboarding_step_1.png` golden was refreshed.
 
 ### Design-system and component changes
 
@@ -97,7 +106,9 @@ Critical defects found and fixed in T27:
 
 - Auth/onboarding/consent/recovery: accessible blues in onboarding visuals and
   page indicator (`actionText` / `controlBorder`), required copy corrections,
-  heading semantics and high-contrast fixes.
+  heading semantics and high-contrast fixes; full-width curve axis labels so
+  `Learn` / `Time passes →` never overlap at 200% text, and per-step keyed
+  scroll view so step changes reset the scroll offset.
 - Home: single header heading, `Add learning material` copy (UI/UX §11.3),
   accessible sync/school/streak colors, skeleton plus live-region loading copy,
   accessible mission progress colors.
@@ -176,7 +187,7 @@ T27 adds two focused QA suites:
 
 Cross-feature offline, pending-sync, restored and duplicate-delivery evidence is
 also recorded in `T22_Offline_Sync_Evidence.md` and the per-feature evidence
-records. The full mobile suite passed **788 tests** including **42 golden
+records. The full mobile suite passed **790 tests** including **42 golden
 comparisons**, 15 T27 screen-matrix tests and 5 T27 WCAG contrast tests.
 
 ## Visual comparison and deviation log
@@ -300,15 +311,21 @@ golden PNGs changed: T07 6/6, T10 8/9 (`verify_concepts_empty` unchanged), T14
 subsequent golden run without `--update-goldens` in the full suite passed all
 42 comparisons.
 
+After the onboarding 200% text/scroll regression fix recorded above,
+`onboarding_step_1.png` was refreshed once more (`onboarding_step_2.png` and
+`onboarding_step_3.png` were unchanged) and the full suite re-ran cleanly:
+**790 tests passed** with all 42 golden comparisons passing without
+`--update-goldens`.
+
 ## Verification commands and results
 
 Run on 19 December 2026. From `mobile/`:
 
 | Command | Result |
 | --- | --- |
-| `dart format --output=none --set-exit-if-changed lib test` | Pass; 197 files, 0 changed |
+| `dart format --output=none --set-exit-if-changed .` | Pass; 197 files, 0 changed |
 | `flutter analyze --no-pub` | Pass; no issues found |
-| `flutter test --no-pub` | Pass; 788 tests, including 42 golden comparisons and 20 T27 QA tests |
+| `flutter test --no-pub` | Pass; 790 tests, including 42 golden comparisons, 20 T27 QA tests and 2 onboarding 200%/scroll regressions |
 
 From the repository root:
 

@@ -130,6 +130,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             // Scrollable Content
             Expanded(
               child: SingleChildScrollView(
+                key: ValueKey('onboarding-scroll-$_currentStep'),
                 padding: const EdgeInsets.symmetric(
                   horizontal: MemoraSpacing.space24,
                   vertical: MemoraSpacing.space12,
@@ -344,18 +345,28 @@ class _ForgettingCurveVisual extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        const Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          children: [
-            Text(
-              'Learn',
-              style: TextStyle(fontSize: 12, color: MemoraColors.textSecondary),
-            ),
-            Text(
-              'Time passes →',
-              style: TextStyle(fontSize: 12, color: MemoraColors.textSecondary),
-            ),
-          ],
+        const SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            runSpacing: 4,
+            children: [
+              Text(
+                'Learn',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: MemoraColors.textSecondary,
+                ),
+              ),
+              Text(
+                'Time passes →',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: MemoraColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 4),
         const Text(
