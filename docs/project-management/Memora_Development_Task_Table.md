@@ -55,7 +55,7 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T20 | Privacy export and deletion backend | **Done** | Dima | 5 | T06, T04 | `task/T20-privacy-backend` | Backend privacy |
 | T21 | Privacy mobile experience | **Done** | Neleesha Peiris | 3 | T07, T20 | `task/T21-privacy-mobile` | Mobile feature |
 | T22 | Offline sync and idempotency hardening | **Done** | Ginodh | 6 | T09, T13, T07 | `task/T22-offline-idempotency` | Cross-platform |
-| T23 | Observability and security hardening | **In Progress** | Dima | 5 | T02, T09, T13, T17, T20 | `task/T23-security-observability` | Platform |
+| T23 | Observability and security hardening | **Done** | Dima | 5 | T02, T09, T13, T17, T20 | `task/T23-security-observability` | Platform |
 | T24 | Verified Physics pilot content | **Done** | Neleesha | 6 | T08, T12 | `task/T24-physics-content` | Academic content |
 | T25 | API contract and authorization tests | **Done** | Ginodh | 5 | T09, T13, T15, T17, T20 | `task/T25-api-auth-tests` | QA and backend |
 | T26 | Cross-feature end-to-end integration | **In Progress** | Ginodh | 6 | T10, T14, T16, T18, T19, T21, T22, T25 (start T26A). T26A and T42 (start T26B) | `task/T26-e2e-integration` | Integration |
@@ -64,10 +64,10 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T29 | Staging release and UAT | Blocked | - | 4 | T24, T26, T27, T28 | `task/T29-staging-uat` | Release |
 | T30 | Pilot fixes and release candidate | Blocked | - | 5 | T29 | `task/T30-release-candidate` | Repository-wide |
 | T31 | Production pilot launch | Blocked | - | 2 | T30 | `task/T31-pilot-launch` | Release operations |
-| T32 | OpenRouter gateway and structured outputs | Blocked | - | 4 | T09, T20, T23 | `task/T32-ai-gateway` | Backend AI |
+| T32 | OpenRouter gateway and structured outputs | **Ready** | - | 4 | T09, T20, T23 | `task/T32-ai-gateway` | Backend AI |
 | T33 | LangGraph worker and checkpoints | Blocked | - | 4 | T09, T20, T32 | `task/T33-langgraph-worker` | Worker |
-| T34 | Secure document parsing and OCR | Blocked | - | 6 | T09, T20, T23 | `task/T34-document-parsing` | Ingestion |
-| T35 | Private embeddings and vector indexing | Blocked | - | 5 | T04, T08, T12, T23, T24 | `task/T35-private-embeddings` | Data and ML |
+| T34 | Secure document parsing and OCR | **Ready** | - | 6 | T09, T20, T23 | `task/T34-document-parsing` | Ingestion |
+| T35 | Private embeddings and vector indexing | **Ready** | - | 5 | T04, T08, T12, T23, T24 | `task/T35-private-embeddings` | Data and ML |
 | T36 | Hybrid retrieval and curriculum resolution | Blocked | - | 6 | T08, T24, T35 | `task/T36-curriculum-retrieval` | Knowledge retrieval |
 | T37 | Ingestion and verification graph | Blocked | - | 7 | T10, T11, T33, T34, T36 | `task/T37-ingestion-graph` | Ingestion and memory |
 | T38 | Grounded fallback question generation | Blocked | - | 8 | T12, T13, T24, T33, T36 | `task/T38-question-generation` | Assessment |
@@ -418,14 +418,14 @@ gaps and the limits on source verification and redistribution.
 
 ## 7 Current next action
 
-T01-T22 and T24 are Done. T23 (Dima) is In Progress.
+T01-T24 are Done. T23 merged through [PR #72](https://github.com/Kavee-ginty/Memora/pull/72) at `e888c04`. See the [security and observability evidence](../evidence/T23_Security_Observability_Evidence.md).
 T25 (Ginodh) is Done after [PR #69](https://github.com/Kavee-ginty/Memora/pull/69) merged at `6379ce0`. See [test evidence](../evidence/T25_API_Contract_Evidence.md).
 T26A passed with Ginodh. T26 remains In Progress. See [integration evidence](../evidence/T26_Integration_Evidence.md). T26B is Blocked. T27 is Ready. T28-T31 are Blocked.
 
 T10 ([PR #50](https://github.com/Kavee-ginty/Memora/pull/50)) and
 T19 ([PR #55](https://github.com/Kavee-ginty/Memora/pull/55)) are Done.
 All six T27 dependencies are complete. All eight T26A dependencies are complete. T42 gates only T26B within T26.
-T32-T42 are Blocked. Once T23 is Done, recheck T32, T34 and T35 for parallel work.
+T32, T34 and T35 are Ready for parallel work. T33 and T36-T42 remain Blocked. T28 still depends on T26.
 
 T22 completed in [PR #66](https://github.com/Kavee-ginty/Memora/pull/66)
 at [0f1edb2](https://github.com/Kavee-ginty/Memora/commit/0f1edb21e6625826ade4c6c83e8a89e8972027fc).
