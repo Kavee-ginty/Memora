@@ -18,6 +18,8 @@ from uuid import UUID, uuid4
 from sqlalchemy import Engine, text
 
 from memora.core.config import get_settings
+from memora.core.logging import configure_logging, correlation_id, log_context
+from memora.core.telemetry import record_job_event, telemetry_span
 from memora.db.runtime import database_engine
 from memora.modules.engagement.constants import ENGAGEMENT_JOB_TYPE
 from memora.modules.privacy.repository import PrivacyRepository
@@ -139,66 +141,114 @@ def process_next_job(
     job_id = job["id"]
     job_type = job["job_type"]
     payload = job.get("payload") or {}
+    attempt = int(job.get("attempt_count") or 1)
+    available_at = job.get("available_at")
+    queue_age = (
+        max(0.0, (now - available_at).total_seconds())
+        if isinstance(available_at, datetime)
+        else None
+    )
 
-    try:
-        if job_type == JOB_TYPE_MEMORY_PROCESS_EVENT:
-            handle_memory_job(engine, job, now=now)
-        elif job_type == JOB_TYPE_NOTIFICATION_SEND:
-            # Two-phase send (Schema 14.2): the handler plans and records
-            # inside its own transaction; the external provider call runs
-            # with no transaction open, then a short transaction completes
-            # the ledger rows.
-            plan = handle_notification_job(engine, job, now=now)
-            if plan is not None and plan.is_send:
-                _send_plan_outside_transaction(engine, plan, get_notification_dispatcher(), now)
-        elif job_type == ENGAGEMENT_JOB_TYPE:
-            handle_engagement_job(engine, job, now=now)
-        elif job_type == "privacy.export":
-            request_id = UUID(str(payload["request_id"]))
-            user_id = UUID(str(payload["user_id"]))
-            PrivacyRepository(engine).execute_export_job(request_id, user_id)
-        elif job_type == "privacy.deletion":
-            request_id = UUID(str(payload["request_id"]))
-            user_id = UUID(str(payload["user_id"]))
-            PrivacyRepository(engine).execute_deletion_job(request_id, user_id)
-        else:
-            raise NonRetryableJobError("unknown_job_type")
-
-    except NonRetryableJobError as exc:
-        logger.warning("Job dead-lettered non-retryable: job_id=%s code=%s", job_id, exc.code)
-        status = _fail_and_sync(
-            engine,
-            job=job,
-            lease_owner=lease_owner,
-            error_code=exc.code,
-            retryable=False,
-            now=now,
+    with (
+        log_context(
+            job_id=str(job_id),
+            job_type=job_type,
+            correlation_id=correlation_id(payload if isinstance(payload, dict) else {}),
+        ),
+        telemetry_span("worker.job", job_type=job_type, attempt=attempt),
+    ):
+        record_job_event(
+            job_type=job_type,
+            state="leased",
+            attempt=attempt,
+            queue_age_seconds=queue_age,
         )
-        return OUTCOME_DEAD_LETTERED if status == "dead_lettered" else OUTCOME_LEASE_LOST
+        try:
+            if job_type == JOB_TYPE_MEMORY_PROCESS_EVENT:
+                handle_memory_job(engine, job, now=now)
+            elif job_type == JOB_TYPE_NOTIFICATION_SEND:
+                # Two-phase send (Schema 14.2): the handler plans and records
+                # inside its own transaction; the external provider call runs
+                # with no transaction open, then a short transaction completes
+                # the ledger rows.
+                plan = handle_notification_job(engine, job, now=now)
+                if plan is not None and plan.is_send:
+                    _send_plan_outside_transaction(engine, plan, get_notification_dispatcher(), now)
+            elif job_type == ENGAGEMENT_JOB_TYPE:
+                handle_engagement_job(engine, job, now=now)
+            elif job_type == "privacy.export":
+                request_id = UUID(str(payload["request_id"]))
+                user_id = UUID(str(payload["user_id"]))
+                PrivacyRepository(engine).execute_export_job(request_id, user_id)
+            elif job_type == "privacy.deletion":
+                request_id = UUID(str(payload["request_id"]))
+                user_id = UUID(str(payload["user_id"]))
+                PrivacyRepository(engine).execute_deletion_job(request_id, user_id)
+            else:
+                raise NonRetryableJobError("unknown_job_type")
 
-    except Exception as exc:
-        logger.exception("Job processing failed: job_id=%s error=%s", job_id, exc)
-        status = _fail_and_sync(
-            engine,
-            job=job,
-            lease_owner=lease_owner,
-            error_code="execution_failed",
-            retryable=True,
-            now=now,
-        )
-        if status is None:
+        except NonRetryableJobError as exc:
+            logger.warning(
+                "Job dead-lettered non-retryable",
+                extra={"job_id": str(job_id), "job_type": job_type, "error_code": exc.code},
+            )
+            status = _fail_and_sync(
+                engine,
+                job=job,
+                lease_owner=lease_owner,
+                error_code=exc.code,
+                retryable=False,
+                now=now,
+            )
+            outcome = OUTCOME_DEAD_LETTERED if status == "dead_lettered" else OUTCOME_LEASE_LOST
+            record_job_event(
+                job_type=job_type,
+                state=outcome,
+                attempt=attempt,
+                terminal_reason=exc.code,
+            )
+            return outcome
+
+        except Exception as exc:
+            logger.exception(
+                "Job processing failed",
+                extra={
+                    "job_id": str(job_id),
+                    "job_type": job_type,
+                    "error_code": type(exc).__name__,
+                },
+            )
+            status = _fail_and_sync(
+                engine,
+                job=job,
+                lease_owner=lease_owner,
+                error_code="execution_failed",
+                retryable=True,
+                now=now,
+            )
+            if status is None:
+                record_job_event(job_type=job_type, state=OUTCOME_LEASE_LOST, attempt=attempt)
+                return OUTCOME_LEASE_LOST
+            outcome = OUTCOME_RETRY_WAIT if status == "retry_wait" else OUTCOME_DEAD_LETTERED
+            record_job_event(
+                job_type=job_type,
+                state=outcome,
+                attempt=attempt,
+                terminal_reason="execution_failed",
+            )
+            return outcome
+
+        with engine.begin() as connection:
+            connection.execute(text(f"SET LOCAL ROLE {WORKER_ROLE}"))
+            completed = complete_job(connection, job_id=job_id, lease_owner=lease_owner)
+        if not completed:
+            logger.info("Job lease lost during completion", extra={"job_id": str(job_id)})
+            record_job_event(job_type=job_type, state=OUTCOME_LEASE_LOST, attempt=attempt)
             return OUTCOME_LEASE_LOST
-        return OUTCOME_RETRY_WAIT if status == "retry_wait" else OUTCOME_DEAD_LETTERED
 
-    with engine.begin() as connection:
-        connection.execute(text(f"SET LOCAL ROLE {WORKER_ROLE}"))
-        completed = complete_job(connection, job_id=job_id, lease_owner=lease_owner)
-    if not completed:
-        logger.info("Job lease lost during completion: job_id=%s", job_id)
-        return OUTCOME_LEASE_LOST
-
-    logger.info("Job succeeded: job_id=%s type=%s", job_id, job_type)
-    return OUTCOME_SUCCEEDED
+        record_job_event(job_type=job_type, state=OUTCOME_SUCCEEDED, attempt=attempt)
+        logger.info("Job succeeded", extra={"job_id": str(job_id), "job_type": job_type})
+        return OUTCOME_SUCCEEDED
 
 
 def process_one_job(engine: Engine) -> bool:
@@ -294,15 +344,19 @@ def build_worker_engine() -> Engine:
 
 def main() -> None:
     settings = get_settings()
-    logging.basicConfig(
-        level=settings.log_level,
-        format="%(asctime)s %(levelname)s %(name)s %(message)s",
-    )
+    configure_logging(settings.log_level)
     ingestion_worker = build_worker(settings)
-    run_worker(
-        ingestion_worker.engine,
-        cycle_callback=ingestion_worker.run_once,
-    )
+    from memora.core.export import monitoring
+
+    if settings.environment in {"staging", "production"}:
+        from memora.core.audit import audit_policy_activation
+
+        audit_policy_activation(settings, "worker")
+    with monitoring("worker"):
+        run_worker(
+            ingestion_worker.engine,
+            cycle_callback=ingestion_worker.run_once,
+        )
 
 
 if __name__ == "__main__":

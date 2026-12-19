@@ -13,6 +13,7 @@ from sqlalchemy import Connection, Engine, text
 
 from memora.api.errors import ApiError
 from memora.api.security import AuthContext
+from memora.core.logging import correlation_id as current_correlation_id
 from memora.modules.privacy.constants import (
     ALLOWED_CANCELLATION_REASONS,
     EXPORT_DOWNLOAD_TTL_SECONDS,
@@ -232,6 +233,7 @@ class PrivacyRepository:
         correlation_id: UUID | None = None,
     ) -> dict[str, Any]:
         with self._connection(auth) as (connection, user_id):
+            correlation_id = correlation_id or UUID(current_correlation_id())
             # Advisory transaction lock for user export concurrency
             lock_key = f"privacy_request:{user_id}:export"
             connection.execute(
@@ -328,6 +330,7 @@ class PrivacyRepository:
                     "payload": json.dumps(
                         {
                             "schema_version": "1",
+                            "correlation_id": str(correlation_id),
                             "request_id": str(request_id),
                             "user_id": str(user_id),
                             "format": format_choice,
@@ -459,6 +462,7 @@ class PrivacyRepository:
         correlation_id: UUID | None = None,
     ) -> dict[str, Any]:
         with self._connection(auth) as (connection, user_id):
+            correlation_id = correlation_id or UUID(current_correlation_id())
             # Advisory transaction lock for user deletion concurrency
             lock_key = f"privacy_request:{user_id}:delete"
             connection.execute(
@@ -559,6 +563,7 @@ class PrivacyRepository:
                     "payload": json.dumps(
                         {
                             "schema_version": "1",
+                            "correlation_id": str(correlation_id),
                             "request_id": str(request_id),
                             "user_id": str(user_id),
                         }

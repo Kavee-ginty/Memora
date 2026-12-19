@@ -1160,3 +1160,76 @@ def test_engagement_migration_contract(migration_database_url: str) -> None:
         )
         assert "created_at DESC" in index_definition
     engine.dispose()
+
+
+def test_shared_budget_is_worker_only_and_idempotent(migration_database_url: str):
+    command.upgrade(alembic_config(migration_database_url), "head")
+    engine = create_test_engine(migration_database_url)
+    with engine.connect() as conn:
+        for role in ["memora_api", "memora_worker"]:
+            assert not conn.scalar(
+                text("SELECT has_table_privilege(:role,'public.ai_budget_days','UPDATE')"),
+                {"role": role},
+            )
+            assert conn.scalar(
+                text(
+                    "SELECT has_function_privilege(:role,"
+                    "'public.memora_reserve_ai(uuid,bigint,bigint)','EXECUTE')"
+                ),
+                {"role": role},
+            ) == (role == "memora_worker")
+        conn.execute(text("SET LOCAL ROLE memora_worker"))
+        key = uuid4()
+        reserve = text("SELECT public.memora_reserve_ai(:id,1500,2000000000)")
+        settle = text("SELECT public.memora_reconcile_ai(:id,:actual)")
+        for _ in range(2):
+            assert conn.scalar(reserve, {"id": key})
+        for _ in range(2):
+            assert conn.scalar(settle, {"id": key, "actual": 500})
+        assert not conn.scalar(settle, {"id": key, "actual": 1})
+        assert not conn.scalar(reserve, {"id": key})
+        assert not conn.scalar(
+            text("SELECT public.memora_reserve_ai(:id,500,499)"), {"id": uuid4()}
+        )
+        conn.rollback()
+
+
+def test_t23_aggregate_database_signals(migration_database_url: str):
+    from memora.core.export import sample_postgres
+    from memora.core.telemetry import REGISTRY
+
+    command.upgrade(alembic_config(migration_database_url), "head")
+    engine = create_test_engine(migration_database_url)
+    with engine.connect() as conn:
+        sample_postgres(conn)
+        assert "memora_db_waiting_locks " in REGISTRY.render_prometheus_text()
+    engine.dispose()
+
+
+def test_policy_changes_are_audited(migration_database_url: str):
+    from memora.core.audit import audit_policy_activation
+    from memora.core.config import Settings
+
+    command.upgrade(alembic_config(migration_database_url), "head")
+    versions = [uuid4().hex, uuid4().hex]
+    for version in versions:
+        audit_policy_activation(
+            Settings(
+                _env_file=None, database_url=migration_database_url, consent_privacy_version=version
+            ),
+            "api",
+        )
+    engine = create_test_engine(migration_database_url)
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text("""
+            SELECT resource_id,correlation_id FROM audit_events
+            WHERE action='policy.activated' AND safe_metadata->>'policy_id'='privacy'
+            AND safe_metadata->>'policy_version' IN (:before,:after)
+        """),
+            {"before": versions[0], "after": versions[1]},
+        ).all()
+        assert len(rows) == 2
+        assert rows[0].resource_id == rows[1].resource_id
+        assert rows[0].correlation_id != rows[1].correlation_id
+    engine.dispose()

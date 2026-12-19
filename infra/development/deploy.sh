@@ -13,7 +13,7 @@ deploy_root=${MEMORA_DEPLOY_ROOT:-/home/kaveesha/Memora}
 environment_file=${MEMORA_ENV_FILE:-/home/kaveesha/.config/memora/development.env}
 compose_file="$deploy_root/compose.yaml"
 
-for required_file in "$bundle_directory/compose.yaml" "$bundle_directory/Caddyfile" "$image_archive" "$environment_file"; do
+for required_file in "$bundle_directory/compose.yaml" "$bundle_directory/Caddyfile" "$bundle_directory/replica-ingress.conf" "$bundle_directory/ingress-client-ip.conf" "$image_archive" "$environment_file"; do
   if [[ ! -f "$required_file" ]]; then
     echo "required deployment file is missing: $required_file" >&2
     exit 1
@@ -23,6 +23,7 @@ done
 install -d -m 700 "$deploy_root"
 install -m 600 "$bundle_directory/compose.yaml" "$compose_file"
 install -m 644 "$bundle_directory/Caddyfile" "$deploy_root/Caddyfile"
+install -m 644 "$bundle_directory/replica-ingress.conf" "$bundle_directory/ingress-client-ip.conf" "$deploy_root/"
 
 gzip -dc "$image_archive" | docker load
 

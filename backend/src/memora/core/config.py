@@ -79,6 +79,13 @@ class Settings(BaseSettings):
     object_storage_access_key: SecretStr | None = Field(default=None, repr=False)
     object_storage_secret_key: SecretStr | None = Field(default=None, repr=False)
 
+    # Security and resilience controls (T23).
+    rate_limit_enabled: bool = True
+    cors_allowed_origins: list[str] = Field(default_factory=list)
+    ai_extraction_enabled: bool = True
+    notifications_enabled: bool = True
+    ai_daily_token_budget: int = Field(default=2_000_000, ge=1000)
+
     @model_validator(mode="after")
     def validate_environment_boundaries(self) -> Self:
         database_url = (self.database_url or "").strip()
@@ -196,6 +203,66 @@ class Settings(BaseSettings):
                 raise ValueError(
                     f"Missing required object storage settings: {', '.join(storage_missing)}"
                 )
+
+        if (
+            self.environment in {"staging", "production"}
+            and self.ingestion_encryption_key is not None
+        ):
+            try:
+                decoded_ing = base64.b64decode(
+                    self.ingestion_encryption_key.get_secret_value(), validate=True
+                )
+            except (binascii.Error, ValueError) as exc:
+                raise ValueError("MEMORA_INGESTION_ENCRYPTION_KEY must be valid base64") from exc
+            if len(decoded_ing) != 32:
+                raise ValueError("MEMORA_INGESTION_ENCRYPTION_KEY must decode to exactly 32 bytes")
+
+        if self.environment in {"staging", "production"}:
+            if self.extraction_provider == "openrouter":
+                if (
+                    not self.openrouter_api_key
+                    or not self.openrouter_api_key.get_secret_value().strip()
+                ):
+                    raise ValueError(
+                        "MEMORA_OPENROUTER_API_KEY is required when "
+                        "MEMORA_EXTRACTION_PROVIDER is openrouter"
+                    )
+                if not self.openrouter_model or not self.openrouter_model.strip():
+                    raise ValueError(
+                        "MEMORA_OPENROUTER_MODEL is required when "
+                        "MEMORA_EXTRACTION_PROVIDER is openrouter"
+                    )
+            if self.notification_provider == "fcm":
+                if not self.fcm_project_id or not self.fcm_project_id.strip():
+                    raise ValueError(
+                        "MEMORA_FCM_PROJECT_ID is required when MEMORA_NOTIFICATION_PROVIDER is fcm"
+                    )
+                has_sa = bool(
+                    (
+                        self.fcm_service_account_json
+                        and self.fcm_service_account_json.get_secret_value().strip()
+                    )
+                    or (self.fcm_service_account_file and self.fcm_service_account_file.strip())
+                )
+                if not has_sa:
+                    raise ValueError(
+                        "FCM service-account credentials are required when "
+                        "MEMORA_NOTIFICATION_PROVIDER is fcm"
+                    )
+
+        for origin in self.cors_allowed_origins:
+            stripped = origin.strip()
+            if stripped == "*" and self.environment in {"staging", "production"}:
+                raise ValueError("Wildcard CORS origin '*' is prohibited in staging and production")
+            if stripped != "*":
+                parsed_origin = urlparse(stripped)
+                if parsed_origin.scheme not in {"http", "https"} or not parsed_origin.netloc:
+                    raise ValueError("MEMORA_CORS_ALLOWED_ORIGINS entries must be valid origins")
+                if (
+                    self.environment in {"staging", "production"}
+                    and parsed_origin.scheme != "https"
+                ):
+                    raise ValueError("CORS origins must use HTTPS in staging and production")
         return self
 
     @property

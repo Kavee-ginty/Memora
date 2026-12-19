@@ -607,7 +607,14 @@ def test_worker_retries_transient_provider_failure(worker_context: dict[str, Any
         worker_id=f"worker-{uuid4()}",
     )
 
+    from memora.core.telemetry import REGISTRY
+
+    REGISTRY.reset()
     assert worker.run_once() is True
+    assert (
+        'memora_worker_job_queue_age_ms_count{job_type="ingestion.extract"} 1'
+        in REGISTRY.render_prometheus_text()
+    )
 
     with engine.connect() as connection:
         job = (

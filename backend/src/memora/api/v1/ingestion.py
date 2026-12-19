@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, Header, Query, Response, status
 
 from memora.api.openapi import COMMON_ERROR_RESPONSES
 from memora.api.operation_ids import OperationId
-from memora.api.security import AuthenticatedRequest, get_authenticated_request
+from memora.api.rate_limit import limited_identity
+from memora.api.security import AuthenticatedRequest
 from memora.api.v1.schemas.headers import IdempotencyHeaders, RequestHeaders
 from memora.api.v1.schemas.ingestion import (
     CandidateListResponse,
@@ -43,7 +44,7 @@ def create_learning_update(
     body: CreateLearningUpdateRequest,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IngestionService, Depends(get_ingestion_service)],
 ) -> LearningUpdateResponse:
     return service.create(auth, body, idempotency_key=idempotency.idempotency_key)
@@ -59,7 +60,7 @@ def create_learning_update(
 )
 def list_learning_updates(
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IngestionService, Depends(get_ingestion_service)],
     cursor: CursorQuery = None,
     limit: LimitQuery = 20,
@@ -78,7 +79,7 @@ def list_learning_updates(
 def get_learning_update(
     update_id: UUID,
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IngestionService, Depends(get_ingestion_service)],
 ) -> LearningUpdateResponse:
     return service.get(auth, update_id)
@@ -97,7 +98,7 @@ def update_learning_update(
     body: UpdateLearningUpdateRequest,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IngestionService, Depends(get_ingestion_service)],
 ) -> LearningUpdateResponse:
     return service.update(auth, update_id, body, idempotency_key=idempotency.idempotency_key)
@@ -118,7 +119,7 @@ def delete_learning_update(
     update_id: UUID,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IngestionService, Depends(get_ingestion_service)],
 ) -> Response:
     _, cleanup = service.discard(auth, update_id, idempotency_key=idempotency.idempotency_key)
@@ -141,7 +142,7 @@ def create_upload_grant(
     body: UploadGrantRequest,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IngestionService, Depends(get_ingestion_service)],
 ) -> UploadGrantResponse:
     return service.grant(auth, update_id, body, idempotency_key=idempotency.idempotency_key)
@@ -162,7 +163,7 @@ def finalize_upload(
     body: FinalizeUploadRequest,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IngestionService, Depends(get_ingestion_service)],
 ) -> LearningUpdateResponse:
     return service.finalize(
@@ -184,7 +185,7 @@ def retry_learning_update(
     body: RetryLearningUpdateRequest,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IngestionService, Depends(get_ingestion_service)],
 ) -> LearningUpdateResponse:
     return service.retry(
@@ -203,7 +204,7 @@ def retry_learning_update(
 def list_extraction_candidates(
     update_id: UUID,
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IngestionService, Depends(get_ingestion_service)],
     cursor: CursorQuery = None,
     limit: LimitQuery = 20,
@@ -224,7 +225,7 @@ def submit_verification_decisions(
     body: SubmitVerificationDecisionsRequest,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IngestionService, Depends(get_ingestion_service)],
 ) -> SubmitVerificationDecisionsResponse:
     return service.decide(auth, update_id, body, idempotency_key=idempotency.idempotency_key)
@@ -241,7 +242,7 @@ def submit_verification_decisions(
 def preview_learning_path(
     update_id: UUID,
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IngestionService, Depends(get_ingestion_service)],
 ) -> LearningPathPreviewResponse:
     return service.preview(auth, update_id)
@@ -266,7 +267,7 @@ def commit_learning_update(
     response: Response,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IngestionService, Depends(get_ingestion_service)],
 ) -> KnowledgeCommitResponse:
     result = service.commit(auth, update_id, idempotency_key=idempotency.idempotency_key)

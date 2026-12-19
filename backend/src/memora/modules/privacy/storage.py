@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import hmac
 import io
@@ -96,12 +98,22 @@ def purge_upload_object(object_key: str) -> bool:
     return True
 
 
+def _decode_key_material(raw_secret: str) -> bytes:
+    try:
+        decoded = base64.b64decode(raw_secret, validate=True)
+        if len(decoded) >= 32:
+            return decoded
+    except (binascii.Error, ValueError):
+        pass
+    return raw_secret.encode()
+
+
 def _signing_secret() -> bytes:
     settings = get_settings()
-    if settings.device_encryption_key:
-        return settings.device_encryption_key.get_secret_value().encode()
     if settings.device_fingerprint_key:
-        return settings.device_fingerprint_key.get_secret_value().encode()
+        return _decode_key_material(settings.device_fingerprint_key.get_secret_value())
+    if settings.device_encryption_key:
+        return _decode_key_material(settings.device_encryption_key.get_secret_value())
     if settings.environment == "local":
         return b"memora-local-only-export-token-secret"
     raise RuntimeError("MEMORA_DEVICE_FINGERPRINT_KEY is required for export download tokens")

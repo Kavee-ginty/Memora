@@ -78,6 +78,7 @@ jobs:
           ssh "$VPS_USER@$VPS_HOST" "install -d -m 700 '$REMOTE_BUNDLE'"
           scp memora-backend.tar.gz infra/development/compose.yaml \
             infra/development/Caddyfile infra/development/deploy.sh \
+            infra/development/replica-ingress.conf infra/development/ingress-client-ip.conf \
             "$VPS_USER@$VPS_HOST:$REMOTE_BUNDLE/"
 
       - name: Deploy and verify

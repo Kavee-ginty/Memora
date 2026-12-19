@@ -16,6 +16,7 @@ from typing import Protocol
 from urllib.parse import quote, urlparse
 
 from memora.core.config import Settings
+from memora.core.resilience import CIRCUIT_BREAKERS, CircuitOpenError
 
 
 class StorageUnavailable(RuntimeError):
@@ -207,11 +208,17 @@ class S3ObjectStorage:
         return self._presign("GET", object_key, expires_in=expires_in)
 
     def head_object(self, object_key: str) -> ObjectMetadata | None:
+        breaker = CIRCUIT_BREAKERS.get("object_storage")
+        try:
+            breaker.before_call()
+        except CircuitOpenError as exc:
+            raise StorageUnavailable("Object storage is temporarily paused.") from exc
         request = urllib.request.Request(
             self._presign("HEAD", object_key, expires_in=60), method="HEAD"
         )
         try:
             with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+                breaker.record_success()
                 return ObjectMetadata(
                     byte_size=int(response.headers.get("Content-Length", "0")),
                     content_type=response.headers.get("Content-Type"),
@@ -219,31 +226,48 @@ class S3ObjectStorage:
                 )
         except urllib.error.HTTPError as exc:
             if exc.code == 404:
+                breaker.record_success()
                 return None
             # A non-404 error (for example 403 AccessDenied) must never be read
             # as "object absent": deletion proof depends on an authoritative
             # answer, so anything else fails closed and stays retryable.
+            breaker.record_failure()
             raise StorageUnavailable("The temporary source could not be inspected.") from exc
         except (urllib.error.URLError, TimeoutError) as exc:
+            breaker.record_failure()
             raise StorageUnavailable("The temporary source is temporarily unavailable.") from exc
 
     def get_object(self, object_key: str) -> bytes:
+        breaker = CIRCUIT_BREAKERS.get("object_storage")
+        try:
+            breaker.before_call()
+        except CircuitOpenError as exc:
+            raise StorageUnavailable("Object storage is temporarily paused.") from exc
         request = urllib.request.Request(
             self._presign("GET", object_key, expires_in=60), method="GET"
         )
         try:
             with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+                breaker.record_success()
                 return response.read()
         except urllib.error.HTTPError as exc:
             if exc.code == 404:
+                breaker.record_success()
                 raise StorageUnavailable("The temporary source is no longer available.") from exc
+            breaker.record_failure()
             raise StorageUnavailable("The temporary source could not be read.") from exc
         except (urllib.error.URLError, TimeoutError) as exc:
+            breaker.record_failure()
             raise StorageUnavailable("The temporary source is temporarily unavailable.") from exc
 
     def put_object(
         self, object_key: str, payload: bytes, content_type: str = "application/octet-stream"
     ) -> None:
+        breaker = CIRCUIT_BREAKERS.get("object_storage")
+        try:
+            breaker.before_call()
+        except CircuitOpenError as exc:
+            raise StorageUnavailable("Object storage is temporarily paused.") from exc
         url = self._presign(
             "PUT", object_key, expires_in=60, extra_headers={"Content-Type": content_type}
         )
@@ -255,27 +279,37 @@ class S3ObjectStorage:
         )
         try:
             with urllib.request.urlopen(request, timeout=self.timeout_seconds):
-                pass
+                breaker.record_success()
         except urllib.error.HTTPError as exc:
+            breaker.record_failure()
             raise StorageUnavailable("Failed to upload object to storage.") from exc
         except (urllib.error.URLError, TimeoutError) as exc:
+            breaker.record_failure()
             raise StorageUnavailable("Storage is temporarily unavailable.") from exc
 
     def delete_object(self, object_key: str) -> None:
+        breaker = CIRCUIT_BREAKERS.get("object_storage")
+        try:
+            breaker.before_call()
+        except CircuitOpenError as exc:
+            raise StorageUnavailable("Object storage is temporarily paused.") from exc
         request = urllib.request.Request(
             self._presign("DELETE", object_key, expires_in=60), method="DELETE"
         )
         try:
             with urllib.request.urlopen(request, timeout=self.timeout_seconds):
-                pass
+                breaker.record_success()
         except urllib.error.HTTPError as exc:
             # 404 means the object is already gone, which still proves absence.
             # Any other provider error (for example 403 AccessDenied) must fail
             # closed so a delete job retries instead of recording false proof.
             if exc.code == 404:
+                breaker.record_success()
                 return
+            breaker.record_failure()
             raise StorageUnavailable("The temporary source could not be deleted.") from exc
         except (urllib.error.URLError, TimeoutError) as exc:
+            breaker.record_failure()
             raise StorageUnavailable("The temporary source is temporarily unavailable.") from exc
 
 

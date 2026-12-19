@@ -1,0 +1,184 @@
+groups:
+  - name: memora-api
+    rules:
+      - alert: MemoraApiHigh5xxRate
+        expr: |
+          sum(rate(memora_api_requests_total{status_class="5xx"}[5m]))
+          /
+          clamp_min(sum(rate(memora_api_requests_total[5m])), 0.000001) > 0.02
+        for: 5m
+        labels:
+          severity: critical
+          domain: api
+        annotations:
+          summary: "Memora API 5xx error rate exceeds 2%"
+          runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#1-api-5xx--latency-burn"
+
+      - alert: MemoraApiHighLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(memora_api_request_duration_ms_bucket[5m])) by (le, route_class)
+          ) > 1000
+        for: 10m
+        labels:
+          severity: warning
+          domain: api
+        annotations:
+          summary: "Memora API p95 latency exceeds 1000ms for {{ $labels.route_class }}"
+          runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#1-api-5xx--latency-burn"
+
+  - name: memora-jobs
+    rules:
+      - alert: MemoraWorkerDeadLetteredJobs
+        expr: |
+          (time() - memora_last_incident_timestamp_seconds{incident="dead_lettered_job"} < 900)
+          and memora_last_incident_timestamp_seconds{incident="dead_lettered_job"} > 0
+        for: 1m
+        labels:
+          severity: critical
+          domain: jobs
+        annotations:
+          summary: "Dead-lettered background job detected"
+          runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#2-dead-letter-queue--stuck-privacy-jobs"
+
+      - alert: MemoraWorkerPrivacyDeletionRetryStuck
+        expr: increase(memora_worker_jobs_total{job_type="privacy.deletion",state="retry_wait"}[30m]) >= 3
+        for: 5m
+        labels:
+          severity: critical
+          domain: jobs
+        annotations:
+          summary: "Privacy deletion job repeatedly retrying"
+          runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#2-dead-letter-queue--stuck-privacy-jobs"
+
+      - alert: MemoraWorkerQueueAgeHigh
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(memora_worker_job_queue_age_ms_bucket[10m])) by (le, job_type)
+          ) > 120000
+        for: 10m
+        labels:
+          severity: warning
+          domain: jobs
+        annotations:
+          summary: "Background job queue age p95 exceeds 120s for {{ $labels.job_type }}"
+          runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#2-dead-letter-queue--stuck-privacy-jobs"
+
+  - name: memora-database
+    rules:
+      - alert: MemoraDatabaseErrorSpike
+        expr: sum(rate(memora_db_operations_total{outcome="error"}[5m])) > 0.5
+        for: 3m
+        labels:
+          severity: critical
+          domain: database
+        annotations:
+          summary: "Database operation failures detected"
+          runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#1-api-5xx--latency-burn"
+
+      - alert: MemoraDatabasePoolSaturation
+        expr: max(memora_db_pool_checked_out) >= 4
+        for: 5m
+        labels:
+          severity: warning
+          domain: database
+        annotations:
+          summary: "SQLAlchemy connection pool checkout approaching default pool size"
+          runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#1-api-5xx--latency-burn"
+
+  - name: memora-ai-and-learning
+    rules:
+      - alert: MemoraAiValidationFailureSpike
+        expr: |
+          sum(rate(memora_ai_operations_total{validation_outcome!="ok"}[15m]))
+          /
+          clamp_min(sum(rate(memora_ai_operations_total[15m])), 0.000001) > 0.25
+        for: 10m
+        labels:
+          severity: warning
+          domain: ai
+        annotations:
+          summary: "AI extraction validation rejection rate above 25%"
+          runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#3-circuit-breakers--provider-outages"
+
+      - alert: MemoraLearningUncertainOutcomeSpike
+        expr: |
+          sum(rate(memora_learning_outcomes_total{outcome_band=~"uncertain|ungradable"}[30m]))
+          /
+          clamp_min(sum(rate(memora_learning_outcomes_total[30m])), 0.000001) > 0.30
+        for: 15m
+        labels:
+          severity: warning
+          domain: learning
+        annotations:
+          summary: "High rate of uncertain/ungradable mission outcomes"
+          runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#3-circuit-breakers--provider-outages"
+
+  - name: memora-security
+    rules:
+      - alert: MemoraSecurityRateLimitSpike
+        expr: sum(rate(memora_security_events_total{event_type="rate_limited"}[5m])) > 1.0
+        for: 5m
+        labels:
+          severity: warning
+          domain: security
+        annotations:
+          summary: "Elevated rate-limit throttling activity"
+          runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#4-security-abuse-rate-limits--secret-incidents"
+
+      - alert: MemoraSecurityAuthDenialSpike
+        expr: sum(rate(memora_security_events_total{outcome="denied"}[5m])) > 2.0
+        for: 5m
+        labels:
+          severity: critical
+          domain: security
+        annotations:
+          summary: "Elevated authentication or authorization denials"
+          runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#4-security-abuse-rate-limits--secret-incidents"
+
+      - alert: MemoraCircuitBreakerTripped
+        expr: |
+          (time() - memora_last_incident_timestamp_seconds{incident="circuit_breaker_open"} < 300)
+          and memora_last_incident_timestamp_seconds{incident="circuit_breaker_open"} > 0
+        for: 1m
+        labels:
+          severity: critical
+          domain: security
+        annotations:
+          summary: "Provider circuit breaker tripped open"
+          runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#3-circuit-breakers--provider-outages"
+
+      - alert: MemoraAiDailyBudgetExhausted
+        expr: |
+          (time() - memora_last_incident_timestamp_seconds{incident="ai_budget_exhausted"} < 900)
+          and memora_last_incident_timestamp_seconds{incident="ai_budget_exhausted"} > 0
+        for: 1m
+        labels:
+          severity: warning
+          domain: security
+        annotations:
+          summary: "Daily AI token budget exhausted; provider calls paused"
+          runbook: "docs/operations/runbooks/T23_Operational_Runbooks.md#3-circuit-breakers--provider-outages"
+
+  - name: memora-monitoring
+    rules:
+      - alert: MemoraTelemetryUnavailable
+        expr: up{job=~"memora-api|memora-worker"} == 0 or memora_db_sample_success == 0
+        for: 2m
+        labels: {severity: critical, domain: monitoring}
+        annotations:
+          summary: "Application scrape or database sample failed"
+      - alert: MemoraDatabaseLockWait
+        expr: memora_db_waiting_locks > 0
+        for: 5m
+        labels: {severity: warning, domain: database}
+        annotations:
+          summary: "Database lock wait persists"
+      - alert: MemoraTraceLoss
+        expr: increase(memora_trace_drops_total[5m]) > 0
+        for: 1m
+        labels: {severity: warning, domain: monitoring}
+        annotations:
+          summary: "Trace collector unavailable or queue saturated"

@@ -447,6 +447,20 @@ def test_learning_journey(
         }
         assert owner.operations | other.operations == private
 
+        # This synthetic archive otherwise remains eligible for the next
+        # test's global expiry sweep. Clean only the journey's own request.
+        from memora.modules.privacy.storage import delete_export_archive, export_archive_exists
+
+        export_id = UUID(request["id"])
+        delete_export_archive(export_id)
+        assert not export_archive_exists(export_id)
+        with database.begin() as conn:
+            conn.execute(text("SET LOCAL ROLE memora_worker"))
+            conn.execute(
+                text("SELECT memora_mark_export_archives_deleted(ARRAY[:id]::uuid[], now())"),
+                {"id": export_id},
+            )
+
 
 def run_jobs(engine: Engine, kind: str) -> None:
     for _ in range(20):
