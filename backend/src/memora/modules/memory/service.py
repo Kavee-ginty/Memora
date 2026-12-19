@@ -180,6 +180,18 @@ class MemoryReadRepository:
     ) -> selection.DueSelectionPage:
         """Delegate to the Commit-5 selection inputs inside the owner scope."""
         with self._connection(auth) as (connection, user_id):
+            if cursor is not None:
+                review_at, concept_id = _decode_cursor(
+                    cursor, scope=f"{cursor_scope}/{subject_id}/{horizon_days:g}"
+                )
+                if not connection.scalar(
+                    text(
+                        "SELECT 1 FROM learner_concept_states WHERE user_id=:owner "
+                        "AND concept_id=:concept AND next_review_at=:review"
+                    ),
+                    {"owner": user_id, "concept": concept_id, "review": review_at},
+                ):
+                    raise ApiError(400, "invalid_cursor", "The page cursor is not valid.")
             return selection.list_due_candidates(
                 connection,
                 user_id=user_id,
@@ -245,6 +257,14 @@ class MemoryReadRepository:
             )
             extra = {"before_at": before[0], "before_id": str(before[1])}
         with self._connection(auth) as (connection, user_id):
+            if before is not None and not connection.scalar(
+                text(
+                    "SELECT 1 FROM memory_decisions WHERE user_id=:owner "
+                    "AND concept_id=:concept AND decided_at=:at AND id=:id"
+                ),
+                {"owner": user_id, "concept": concept_id, "at": before[0], "id": before[1]},
+            ):
+                raise ApiError(400, "invalid_cursor", "The page cursor is not valid.")
             rows = (
                 connection.execute(
                     text(_DECISION_SQL.format(before_clause=before_clause)),

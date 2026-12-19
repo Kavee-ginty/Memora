@@ -170,6 +170,22 @@ def question_bundle(concept_version_id: UUID, code: str) -> QuestionImportBundle
     )
 
 
+def seed_mission_reward(database: Engine) -> None:
+    with database.begin() as connection:
+        connection.execute(
+            text(
+                """
+                INSERT INTO reward_definitions(
+                    reward_code,reward_type,title,asset_key,xp_threshold,status
+                ) VALUES (
+                    :code,'decoration','Integration reward','test/reward',1,'approved'
+                ) ON CONFLICT (reward_code) DO NOTHING
+                """
+            ),
+            {"code": "integration-t13-lifecycle"},
+        )
+
+
 def prepare_due_work(engine: Engine, user_id: UUID) -> tuple[UUID, UUID]:
     concept_id, concept_version_id = first_concept(engine)
     importer = QuestionImportRepository(engine)
@@ -557,20 +573,7 @@ def test_full_lifecycle_is_owner_scoped_idempotent_and_outbox_driven(
             == 1
         )
 
-    with database.begin() as connection:
-        connection.execute(
-            text(
-                """
-                INSERT INTO reward_definitions(
-                    reward_code,reward_type,title,asset_key,xp_threshold,status
-                ) VALUES (
-                    :code,'decoration','Integration reward','test/reward',1,'approved'
-                ) ON CONFLICT (reward_code) DO NOTHING
-                """
-            ),
-            {"code": "integration-t13-lifecycle"},
-        )
-
+    seed_mission_reward(database)
     engagement = EngagementRepository(database)
     completion_event = completion_events[0]
     applied = engagement.process_mission_completed(
