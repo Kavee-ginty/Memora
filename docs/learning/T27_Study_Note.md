@@ -147,7 +147,7 @@ Automated mobile evidence:
 - `mobile/test/auth/onboarding_screen_test.dart`: 2 new regressions for label
   non-overlap and scroll reset at 320 px / 200%.
 
-Full verification at the latest T27 commit:
+T27 implementation verification before the `develop` sync:
 
 ```powershell
 # From mobile/
@@ -164,6 +164,15 @@ flutter test --no-pub --reporter compact
 | `generate_contracts.py --check` | Exit 0; OpenAPI/generated client drift-clean |
 | Backend Ruff format/check | Clean |
 | Backend tests with DB | **813 passed, 0 skipped**; 20 DB-touching files run against fresh disposable `memora_t27_test` DBs (263 DB tests including 12 migration tests) |
+
+Post-sync verification after merging the latest `origin/develop` (`935457f`,
+merge `0098817`), with no golden updates:
+
+| Check | Result |
+| --- | --- |
+| `dart format` | 199 files, 0 changed |
+| `flutter analyze --no-pub` | No issues found |
+| `flutter test --no-pub` | **794 passed**, including all 42 golden comparisons without `--update-goldens`; test count grew from 790 after syncing `develop`'s additional tests |
 
 Golden refresh:
 
@@ -203,8 +212,8 @@ Sign-off and deviations:
 - Missing metadata (iOS version, tablet emulator model/profile/resolution) is
   recorded as "not recorded by tester"; reduced-motion, high-contrast and
   tablet observations remain noted for supplementation.
-- T27 still requires the commit/PR/CI/merge steps and the task-table Done
-  update; the branch is local at the time of writing.
+- PR #76 is open with CI passing on `0098817`; T27 remains In Progress
+  pending review and merge and the task-table Done update.
 
 ## 6. Lessons and Gotchas
 
@@ -230,9 +239,9 @@ Sign-off and deviations:
 
 ## 7. Follow-ups Outside T27
 
-- Open T27 closeout: commit the finalized evidence document, open the PR to
-  `develop`, pass required CI, merge, update the task table to Done and
-  recalculate successors (T29 depends on T27 alongside T24/T26/T28).
+- T27 closeout after merge: update the task table to Done, record PR #76 and
+  the merge commit, and recalculate successors (T29 depends on T27 alongside
+  T24/T26/T28).
 - The pre-existing backend shared-DB test isolation issue in
   `test_privacy_db_contracts.py::test_privacy_export_end_to_end_with_worker_and_package_contents`.
 - T19/T22 deferred device checks remain owned by their evidence records.

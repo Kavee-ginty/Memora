@@ -187,8 +187,11 @@ T27 adds two focused QA suites:
 
 Cross-feature offline, pending-sync, restored and duplicate-delivery evidence is
 also recorded in `T22_Offline_Sync_Evidence.md` and the per-feature evidence
-records. The full mobile suite passed **790 tests** including **42 golden
-comparisons**, 15 T27 screen-matrix tests and 5 T27 WCAG contrast tests.
+records. The T27 implementation suite passed **790 tests**, including **42
+golden comparisons**, 15 T27 screen-matrix tests and 5 T27 WCAG contrast tests.
+After syncing the latest `origin/develop` (`935457f`, merge `0098817`), the
+combined mobile suite passed **794 tests** with all 42 golden comparisons
+passing without `--update-goldens`; the additional tests came from `develop`.
 
 ## Visual comparison and deviation log
 
@@ -366,7 +369,7 @@ The QA review sign-off is confirmed to cover the `/learning` placeholder +
 legacy `/quiz` deviation and the 39 refreshed golden captures. The iOS version
 on the iPhone 12 Pro Simulator and the tablet emulator model/profile and screen
 resolution were not recorded by the tester and are recorded as unavailable;
-T27 remains In Progress until the PR/CI/merge steps are completed.
+T27 remains In Progress pending review and merge.
 
 ## Golden refresh record
 
@@ -402,11 +405,24 @@ After the onboarding 200% text/scroll regression fix recorded above,
 
 Run on 19 December 2026. From `mobile/`:
 
+T27 implementation verification before the `develop` sync:
+
 | Command | Result |
 | --- | --- |
 | `dart format --output=none --set-exit-if-changed .` | Pass; 197 files, 0 changed |
 | `flutter analyze --no-pub` | Pass; no issues found |
 | `flutter test --no-pub` | Pass; 790 tests, including 42 golden comparisons, 20 T27 QA tests and 2 onboarding 200%/scroll regressions |
+
+Post-sync verification after merging the latest `origin/develop` (`935457f`,
+merge `0098817`), with no golden updates:
+
+| Command | Result |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed .` | Pass; 199 files, 0 changed |
+| `flutter analyze --no-pub` | Pass; no issues found |
+| `flutter test --no-pub` | Pass; **794 tests**, including 42 golden comparisons without `--update-goldens`; test count grew from 790 after syncing `develop`'s additional tests |
+
+No golden files were modified or regenerated during the post-sync run.
 
 From the repository root:
 
