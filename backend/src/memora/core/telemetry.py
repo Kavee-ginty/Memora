@@ -131,10 +131,12 @@ def normalize_route_class(request: Request) -> str:
     """Return the matched route template without raw resource identifiers."""
     route = request.scope.get("route")
     path = getattr(route, "path", None)
-    if isinstance(path, str) and path:
-        return path
     raw_path = request.url.path
-    if raw_path.startswith("/health/"):
+    if isinstance(path, str) and path:
+        if raw_path.startswith("/v1/") and not path.startswith("/v1/"):
+            return "/v1" + path
+        return path
+    if raw_path in {"/health/live", "/health/ready"}:
         return raw_path
     if raw_path.startswith("/v1"):
         return "/v1/unmatched"

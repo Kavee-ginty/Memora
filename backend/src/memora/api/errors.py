@@ -34,6 +34,7 @@ def _response(request: Request, error: ApiError) -> JSONResponse:
     if error.status_code in {401, 403, 429}:
         record_security_event(
             event_type=error.code,
+            limit_category=getattr(request.state, "limit_category", None),
             outcome="denied" if error.status_code in {401, 403} else "throttled",
             route_class=route_class,
         )
@@ -58,6 +59,8 @@ def _response(request: Request, error: ApiError) -> JSONResponse:
         )
     )
     headers = {}
+    if category := getattr(request.state, "limit_category", None):
+        headers["X-RateLimit-Category"] = category
     if error.retry_after_seconds is not None:
         headers["Retry-After"] = str(error.retry_after_seconds)
     return JSONResponse(

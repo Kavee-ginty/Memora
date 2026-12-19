@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-import base64
 import hashlib
-import inspect
-import json
 import threading
 import time
 from collections import deque
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import Request
+from fastapi import Depends, Request
 
-from memora.api.security import get_authenticated_request
+from memora.api.errors import ApiError
+from memora.api.security import AuthenticatedRequest, get_authenticated_request
 from memora.core.telemetry import normalize_route_class, record_security_event
 
 LimitCategory = Literal[
@@ -89,63 +87,6 @@ def extract_client_ip(request: Request, *, trust_proxy_headers: bool = False) ->
     return (client.host if client and client.host else "unknown")[:64]
 
 
-def _override_principal_subject(request: Request) -> str | None:
-    """Resolve principal subject from an active FastAPI auth override (e.g. test harness)."""
-    app = request.scope.get("app")
-    overrides = getattr(app, "dependency_overrides", None)
-    if not isinstance(overrides, dict):
-        return None
-    override = overrides.get(get_authenticated_request)
-    if override is None or not callable(override):
-        return None
-    try:
-        sig = inspect.signature(override)
-        for param in sig.parameters.values():
-            if param.default is inspect.Parameter.empty and param.kind not in (
-                inspect.Parameter.VAR_POSITIONAL,
-                inspect.Parameter.VAR_KEYWORD,
-            ):
-                return None
-        resolved = override()
-    except Exception:
-        return None
-    context = getattr(resolved, "context", resolved)
-    subject = getattr(context, "subject", None) or getattr(context, "user_id", None)
-    if isinstance(subject, str) and subject:
-        return subject
-    return None
-
-
-def extract_principal_bucket(request: Request) -> str | None:
-    """Derive a non-reversible principal key without storing raw JWTs."""
-    auth_header = request.headers.get("Authorization", "").strip()
-    if auth_header.lower().startswith("bearer "):
-        token = auth_header[7:].strip()
-        if not token:
-            return None
-        parts = token.split(".")
-        if len(parts) == 3:
-            try:
-                padded = parts[1] + "=" * (-len(parts[1]) % 4)
-                claims = json.loads(
-                    base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
-                )
-                sub = claims.get("sub")
-                if isinstance(sub, str) and sub:
-                    digest = hashlib.sha256(sub.encode("utf-8")).hexdigest()[:24]
-                    return f"sub:{digest}"
-            except Exception:
-                pass
-        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()[:24]
-        return f"tok:{digest}"
-
-    override_subject = _override_principal_subject(request)
-    if override_subject is not None:
-        digest = hashlib.sha256(override_subject.encode("utf-8")).hexdigest()[:24]
-        return f"sub:{digest}"
-    return None
-
-
 class SlidingWindowRateLimiter:
     """Thread-safe, memory-bounded sliding-window rate limiter."""
 
@@ -186,8 +127,8 @@ class SlidingWindowRateLimiter:
             # Secondary per-IP backstop at 2x quota to blunt credential stuffing across principals.
             checks.append((category, f"ip2x:{category}:{client_ip}"))
         else:
-            if category == "health":
-                checks.append(("health", f"ip:health:{client_ip}"))
+            if category in {"health", "privacy_sensitive", "read"}:
+                checks.append((category, f"ip:{category}:{client_ip}"))
             else:
                 checks.append(("ip_unauthenticated", f"ip:anon:{client_ip}"))
 
@@ -204,6 +145,8 @@ class SlidingWindowRateLimiter:
                 cutoff = current - rule.window_seconds
                 while queue and queue[0] <= cutoff:
                     queue.popleft()
+                if effective_limit <= 0:
+                    return RateLimitDecision(False, rule_category, rule.window_seconds)
                 if len(queue) >= effective_limit:
                     oldest = queue[0]
                     retry_after = max(1, int(rule.window_seconds - (current - oldest)) + 1)
@@ -245,8 +188,18 @@ def evaluate_request_rate_limit(
     """Classify and check rate limits for a FastAPI Request."""
     route_class = normalize_route_class(request)
     category = classify_operation_cost(request.method, route_class)
-    principal = extract_principal_bucket(request)
-    client_ip = extract_client_ip(request, trust_proxy_headers=trust_proxy_headers)
+    principal = None
+    if category != "health":
+        category = "ip_unauthenticated"
+    # All requests are IP limited before token verification. Signed downloads
+    # have no bearer dependency, so enforce their cost here.
+    if request.url.path.startswith("/v1/privacy/exports/") and request.url.path.endswith(
+        "/download"
+    ):
+        category = "privacy_sensitive"
+    elif request.headers.get("Authorization") and category != "health":
+        category = "read"
+    client_ip = extract_client_ip(request)  # proxy trust is resolved by the ASGI server
     decision = limiter.check(category=category, principal=principal, client_ip=client_ip)
     if not decision.allowed:
         record_security_event(
@@ -256,3 +209,28 @@ def evaluate_request_rate_limit(
             limit_category=decision.category,
         )
     return decision
+
+
+def limited_identity(
+    request: Request, auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)]
+) -> AuthenticatedRequest:
+    from memora.core.config import get_settings
+
+    if get_settings().rate_limit_enabled:
+        route = normalize_route_class(request)
+        category = classify_operation_cost(request.method, route)
+        key = hashlib.sha256(f"{auth.context.issuer}\0{auth.context.subject}".encode()).hexdigest()
+        decision = RATE_LIMITER.check(
+            category=category, principal=key, client_ip=extract_client_ip(request)
+        )
+        if not decision.allowed:
+            request.state.limit_category = category
+            raise ApiError(
+                429,
+                "rate_limited",
+                "Too many requests for this action. Wait and try again.",
+                "retry_later",
+                retryable=True,
+                retry_after_seconds=decision.retry_after_seconds,
+            )
+    return auth

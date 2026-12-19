@@ -8,7 +8,8 @@ from fastapi import APIRouter, Depends, Header, Query
 
 from memora.api.openapi import COMMON_ERROR_RESPONSES
 from memora.api.operation_ids import OperationId
-from memora.api.security import AuthenticatedRequest, get_authenticated_request
+from memora.api.rate_limit import limited_identity
+from memora.api.security import AuthenticatedRequest
 from memora.api.v1.schemas.engagement import (
     HomeResponse,
     ProgressStatisticsResponse,
@@ -33,7 +34,7 @@ router = APIRouter()
 )
 def get_home(
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[EngagementService, Depends(get_engagement_service)],
 ) -> HomeResponse:
     return service.home(auth)
@@ -48,7 +49,7 @@ def get_home(
 )
 def get_seabed(
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[EngagementService, Depends(get_engagement_service)],
 ) -> SeabedResponse:
     return service.seabed(auth)
@@ -64,7 +65,7 @@ def get_seabed(
 def get_reef(
     subject_id: UUID,
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[EngagementService, Depends(get_engagement_service)],
 ) -> ReefDetail:
     return service.reef(auth, subject_id)
@@ -79,7 +80,7 @@ def get_reef(
 )
 def get_progress_statistics(
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[EngagementService, Depends(get_engagement_service)],
     start: Annotated[date, Query()],
     end: Annotated[date, Query()],
@@ -97,7 +98,7 @@ def get_progress_statistics(
 )
 def list_rewards(
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[EngagementService, Depends(get_engagement_service)],
     grant_id: Annotated[UUID | None, Query()] = None,
 ) -> RewardInventoryResponse:
@@ -116,7 +117,7 @@ def update_reward_placement(
     body: RewardPlacementRequest,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[EngagementService, Depends(get_engagement_service)],
 ) -> RewardGrant:
     return service.update_placement(

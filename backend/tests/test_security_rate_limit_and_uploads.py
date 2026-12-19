@@ -131,12 +131,20 @@ async def test_rate_limiter_uses_auth_dependency_override_principal_not_anon_ip(
     RATE_LIMITER.configure(
         {
             **DEFAULT_QUOTAS,
-            "health": QuotaRule(limit=1, window_seconds=60),
+            "mutation": QuotaRule(limit=1, window_seconds=60),
             "ip_unauthenticated": QuotaRule(limit=1, window_seconds=60),
         }
     )
     try:
         app = create_app()
+        from fastapi import Depends
+
+        from memora.api.rate_limit import limited_identity
+
+        @app.post("/v1/test-principal", dependencies=[Depends(limited_identity)])
+        def principal():
+            return {"ok": True}
+
         now = datetime.now(UTC)
 
         def make_identity(user_id: str) -> AuthenticatedRequest:
@@ -154,21 +162,84 @@ async def test_rate_limiter_uses_auth_dependency_override_principal_not_anon_ip(
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             app.dependency_overrides[get_authenticated_request] = lambda: make_identity("user-1")
-            r1 = await client.get("/health/live")
-            r2 = await client.get("/health/live")
+            r1 = await client.post(
+                "/v1/test-principal", headers={"Authorization": "Bearer synthetic"}
+            )
+            r2 = await client.post(
+                "/v1/test-principal", headers={"Authorization": "Bearer synthetic"}
+            )
             app.dependency_overrides[get_authenticated_request] = lambda: make_identity("user-2")
-            r3 = await client.get("/health/live")
+            r3 = await client.post(
+                "/v1/test-principal", headers={"Authorization": "Bearer synthetic"}
+            )
             app.dependency_overrides.clear()
             r4 = await client.get("/v1/profile")
             r5 = await client.get("/v1/consent")
 
         assert r1.status_code == 200
         assert r2.status_code == 429
-        assert r2.headers["X-RateLimit-Category"] == "health"
+        assert r2.headers["X-RateLimit-Category"] == "mutation"
         assert r3.status_code == 200
         assert r4.status_code == 401
         assert r5.status_code == 429
         assert r5.headers["X-RateLimit-Category"] == "ip_unauthenticated"
+    finally:
+        RATE_LIMITER.configure(DEFAULT_QUOTAS)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("method", "path", "expected_category"),
+    [
+        ("POST", "/v1/privacy/exports", "privacy_sensitive"),
+        ("POST", "/v1/privacy/deletions", "privacy_sensitive"),
+        ("POST", f"/v1/learning-updates/{uuid4()}/uploads", "ingestion_costly"),
+        ("POST", f"/v1/learning-updates/{uuid4()}/uploads/{uuid4()}/finalize", "ingestion_costly"),
+        ("POST", "/v1/learning-updates", "ingestion_costly"),
+        ("POST", f"/v1/questions/{uuid4()}/reports", "report_submission"),
+        ("POST", "/v1/session/revoke", "auth_sensitive"),
+    ],
+)
+async def test_app_middleware_applies_operation_specific_rate_limit_categories(
+    method: str,
+    path: str,
+    expected_category: str,
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from pydantic import SecretStr
+
+    from memora.api.rate_limit import DEFAULT_QUOTAS
+    from memora.api.security import AuthContext, AuthenticatedRequest, get_authenticated_request
+
+    RATE_LIMITER.configure(
+        {
+            **DEFAULT_QUOTAS,
+            "privacy_sensitive": QuotaRule(limit=0, window_seconds=60),
+            "ingestion_costly": QuotaRule(limit=0, window_seconds=60),
+            "report_submission": QuotaRule(limit=0, window_seconds=60),
+            "auth_sensitive": QuotaRule(limit=0, window_seconds=60),
+            "mutation": QuotaRule(limit=100, window_seconds=60),
+        }
+    )
+    try:
+        app = create_app()
+        now = datetime.now(UTC)
+        app.dependency_overrides[get_authenticated_request] = lambda: AuthenticatedRequest(
+            context=AuthContext(
+                issuer="https://example.supabase.co/auth/v1",
+                subject=str(uuid4()),
+                session_id=uuid4(),
+                role="authenticated",
+                authenticated_at=now,
+                expires_at=now + timedelta(hours=1),
+            ),
+            access_token=SecretStr("synthetic"),
+        )
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.request(method, path, json={})
+        assert response.status_code == 429
+        assert response.headers["X-RateLimit-Category"] == expected_category
     finally:
         RATE_LIMITER.configure(DEFAULT_QUOTAS)
 
