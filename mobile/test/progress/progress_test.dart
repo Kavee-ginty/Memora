@@ -46,6 +46,7 @@ const instant = '2026-10-27T04:00:00Z';
 const grantId = '77777777-7777-4777-8777-777777777777';
 
 class Fixture {
+  bool upcomingReview = false;
   String condition = 'healthy', status = 'started';
   bool offline = false,
       empty = false,
@@ -117,6 +118,9 @@ class Fixture {
   Map<String, dynamic> reply(RequestOptions r) {
     final path = r.path;
     if (path.endsWith('/missions/today')) {
+      if (!upcomingReview && condition != 'needs_care') {
+        return {'state': 'no_due', 'mission': null};
+      }
       status = 'planned';
       return Server().reply(path);
     }
@@ -280,6 +284,19 @@ Future<void> tap(WidgetTester t, String label) async {
 }
 
 void main() {
+  testWidgets('Home asks the planner about upcoming first reviews', (t) async {
+    final f = Fixture()
+      ..status = 'none'
+      ..condition = 'new'
+      ..upcomingReview = true;
+    await open(t, f, home: true);
+    expect(find.text('Start Daily Mission'), findsOneWidget);
+    expect(f.requests.map((r) => r.path), [
+      '/v1/home',
+      '/v1/missions/today',
+      '/v1/home',
+    ]);
+  });
   testWidgets('Home resolves a due but unplanned mission through the planner', (
     t,
   ) async {

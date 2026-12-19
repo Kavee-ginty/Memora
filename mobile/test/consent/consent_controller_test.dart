@@ -175,6 +175,42 @@ void main() {
       expect(controller.state.notice, isNull);
     });
 
+    test(
+      'processing consent is scoped to material and never preselected',
+      () async {
+        repository.policies = [
+          for (final kind in [
+            ConsentPolicyKind.materialProcessing,
+            ConsentPolicyKind.modelProcessing,
+            ConsentPolicyKind.notifications,
+          ])
+            ConsentPolicy(
+              kind: kind,
+              wireId: kind.wireId,
+              version: 'v1',
+              isRequired: false,
+              isCurrent: false,
+            ),
+        ];
+        final controller = buildController();
+        addTearDown(controller.dispose);
+        await controller.load();
+        expect(controller.state.requiredPolicies, isEmpty);
+        await controller.load(forMaterial: true);
+        expect(controller.state.requiredPolicies.map((p) => p.kind), [
+          ConsentPolicyKind.materialProcessing,
+          ConsentPolicyKind.modelProcessing,
+        ]);
+        expect(controller.state.selectedWireIds, isEmpty);
+        controller.toggle('material_processing');
+        expect(controller.state.canSubmit, isFalse);
+        controller.toggle('model_processing');
+        expect(controller.state.canSubmit, isTrue);
+        await controller.load();
+        expect(controller.state.requiredPolicies, isEmpty);
+      },
+    );
+
     test('toggle only selects known required policies', () async {
       repository.policies = <ConsentPolicy>[
         termsPolicy(),
