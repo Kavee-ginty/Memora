@@ -1,29 +1,33 @@
-"""Render the network plan with Graphviz (neato with Cairo PNG support)."""
+"""Render the network plan with a headless Chromium browser."""
 
 import itertools
+import os
 import re
+import shutil
 import subprocess
-import textwrap
 from html import escape
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 PLAN = ROOT / "docs" / "project-management" / "Memora_Development_Network_Plan.md"
 OUTPUT = PLAN.with_name("Memora_Development_Network_Diagram.png")
 
 
-def network():
-    plan = PLAN.read_text(encoding="utf-8")
+def network(plan):
+
     graph = plan.split("```mermaid")[1].split("```")[0]
-    labels = dict(re.findall(r'\["(T\d+) (.*?) \(\d+\)"\]', graph))
-    edges = re.findall(r"(T\d+)(?:\[.*?\])? --> (T\d+)", graph)
+    labels = dict(re.findall(r'\["(T\d+[AB]?) (.*?) \(\d+\)"\]', graph))
+    edges = re.findall(r"(T\d+[AB]?)(?:\[.*?\])? --> (T\d+[AB]?)", graph)
     rows = {}
     for line in plan.split("## 5 CPM task table")[1].split("## 6 ")[0].splitlines():
         if line.startswith("| T"):
             cells = [v.strip(" *") for v in line.strip("|").split("|")]
             rows[cells[0]] = cells
 
-    expected = {(p, k) for k, row in rows.items() for p in re.findall(r"T\d+", row[3])}
+    expected = {
+        (p, k) for k, row in rows.items() for p in re.findall(r"T\d+[AB]?", row[3])
+    }
     if (
         labels.keys() != rows.keys()
         or set(edges) != expected
@@ -35,7 +39,7 @@ def network():
         (p, k) for p, k in edges if {p, k} <= critical and rows[p][5] == rows[k][4]
     }
     paths = [
-        re.findall(r"T\d+", line) for line in plan.splitlines() if "T01 ->" in line
+        re.findall(r"T\d+[AB]?", line) for line in plan.splitlines() if "T01 ->" in line
     ]
     duration = int(rows["T31"][5])
     if tight != {(p, k) for path in paths for p, k in itertools.pairwise(path)} or any(
@@ -43,110 +47,251 @@ def network():
     ):
         raise ValueError("Critical paths disagree with CPM timings")
 
-    # Align the fork, its join and the release sequence on adjacent cards.
-    bands = [
-        [3, 7, 10, 14, 16, 18, 19, 21],
-        [2, 6, 5, 11, 15, 22, 17, 20],
-        [1, 4, 8, 12, 13, 23, 9, 25],
-        [24, 34, 32, 35, 36, 37],
-        [41, 39, 33, 40, 38, 42],
-        [31, 30, 29, 28, 26, 27],
+    return labels, rows, critical, tight
+
+
+# Display order within each phase. A task can span multiple CPM entries.
+PHASES = [
+    ("Foundation", "#0f766e #f0fdfa #cbfaf1 #115853", [[1, 2, 3, 4, 5, 6, 7, 8]]),
+    (
+        "Feature delivery",
+        "#2553c6 #f0f6ff #dceafe #203f8c",
+        [[9, 11, 13, 15, 17, 19, 21], [10, 12, 14, 16, 18, 20]],
+    ),
+    (
+        "AI pipeline",
+        "#7340bc #f8f5ff #eee5ff #572895",
+        [[32, 33, 34, 37, 39, 40], [41, 35, 36, 38, 42]],
+    ),
+    (
+        "Hardening & release",
+        "#b5630b #fffbeb #fff1c2 #803e0e",
+        [[22, 23, 24, 25, 27], [26, 28, 29, 30, 31]],
+    ),
+]
+RED = "#b91c24 #fff2f2 #ffe1e1 #951820"
+GREEN = "#188048 #ecfdf3 #d9fbe5 #126537"
+WIDTH, HEIGHT = 2440, 1424
+TABLE = PLAN.with_name("Memora_Development_Task_Table.md")
+SHORT_NAMES = {
+    "T03": "Flutter design system",
+    "T04": "DB migrations & seeds",
+    "T05": "OpenAPI & client",
+    "T06": "Identity & sessions",
+    "T07": "Mobile auth & routes",
+    "T08": "Curriculum graph",
+    "T12": "Questions & grading",
+    "T15": "Progress & reef API",
+    "T17": "Profile & notifications",
+    "T20": "Privacy export & deletion",
+    "T22": "Offline sync & retries",
+    "T23": "Security & monitoring",
+    "T25": "API & authorization QA",
+    "T26": "End-to-end integration",
+    "T27": "Accessibility & visual QA",
+    "T28": "Load & failure tests",
+    "T32": "OpenRouter gateway",
+    "T34": "Document parsing & OCR",
+    "T37": "Ingestion & verification",
+    "T40": "Grounded explanations",
+    "T41": "LangSmith evaluation",
+    "T42": "AI integration tests",
+}
+
+
+def box(x, y, w, h, fill, stroke="none", border=0, radius=8):
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{radius}" fill="{fill}" stroke="{stroke}" stroke-width="{border}"/>'
+
+
+def text(x, y, value, size, color="#101b2d", weight=500, anchor="start", mono=False):
+    font = "Consolas, monospace" if mono else "Segoe UI, Arial, sans-serif"
+    return (
+        f'<text x="{x}" y="{y}" font-family="{font}" fill="{color}" font-size="{size}" '
+        f'font-weight="{weight}" text-anchor="{anchor}">{escape(value)}</text>'
+    )
+
+
+def arrow(x, y, length, vertical=False):
+    color = "#b91c24" if vertical else "#495c70"
+    return (
+        f'<g transform="translate({x} {y}) rotate({90 if vertical else 0})">'
+        f'<path d="M0 0H{length - 12}" stroke="{color}" stroke-width="4"/>'
+        f'<path d="M{length} 0l-15 -8v16Z" fill="{color}"/></g>'
+    )
+
+
+def card(row, label, area, phase, palette, x, y, w, h):
+    key, _, days, deps, start, end, _, _, slack = row
+    launch = key == "T31"
+    border, fill, tint, ink = (
+        GREEN if launch else RED if slack == "0" else palette
+    ).split()
+    badge, bw = (
+        ("PILOT MILESTONE", 150)
+        if launch
+        else ("CRITICAL PATH", 134)
+        if slack == "0"
+        else (f"PHASE {phase}", 86)
+    )
+    a = x + 14
+    yield f'<g data-task="{key}">'
+    yield box(x, y, w, h, fill, border, 3 if slack == "0" else 1.6, 9)
+    yield text(a, y + 27, key, 17, weight=750, mono=True)
+    yield text(a + 46 + 12 * (len(key) - 3), y + 27, label, 17, weight=730)
+    yield text(a, y + (58 if h > 140 else 50), f"{area}  ·  {days}d", 16, "#3b4e64")
+    req = deps.split(", ")
+    for m in range(0, len(req), 5):
+        prefix = "      " if m else "Deps  "
+        yield text(
+            a,
+            y + (84 if h > 140 else 72) + 4 * m,
+            prefix + " ".join(req[m : m + 5]),
+            14.5,
+            "#354964",
+            mono=True,
+        )
+    yield box(a, y + h - 35, bw, 24, tint, border, int(slack == "0"), 4)
+    yield text(a + bw / 2, y + h - 18, badge, 13, ink, 750, "middle")
+    yield text(x + w - 14, y + h - 18, f"Day {start}–{end}", 14, ink, 600, "end")
+    yield "</g>"
+
+
+def diagram(plan, table):
+    labels, rows, critical, tight = network(plan)
+    areas = {}
+    for line in (
+        table.split("## 3 Master tracking table")[1].split("## 4 ")[0].splitlines()
+    ):
+        if line.startswith("| T"):
+            cells = [v.strip() for v in line.strip("|").split("|")]
+            areas[cells[0]] = cells[7]
+    # Keep early integration in the parallel column if the plan splits T26.
+    split = "T26A" in rows
+    counts = [sum(map(len, cols)) for _, _, cols in PHASES]
+    summary = [
+        (f"{sum(counts)} Tasks", f"T01 – {max(areas)}", PHASES[0][1]),
+        (f"{len(PHASES)} Phases", "  ·  ".join(map(str, counts)), PHASES[1][1]),
+        (f"{rows['T31'][5]} Days", "CPM BASELINE", RED),
+        (f"{len(critical)} Critical", "ZERO FLOAT", GREEN),
     ]
-    labels["T25"] = "API and auth tests"
-    positions = {}
-    width = 2040
-    yield "digraph Memora {"
-    yield 'graph [bgcolor="#F6F9FC", pad=0.35, outputorder=edgesfirst, splines=line, notranslate=true]'
-    yield 'node [shape=box, style="rounded,filled", fontname="Arial", fontcolor="#13293D", fixedsize=true, margin=0]'
+    yield '<!doctype html><meta charset="utf-8"><style>body{margin:0}svg{display:block;width:100%}text{white-space:pre}</style>'
+    yield f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}">'
+    yield box(0, 0, WIDTH, HEIGHT, "#f7f9fc")
+    yield text(40, 70, "Memora Development Task Diagram", 44, weight=750)
+    subtitle = (
+        "T26 splits into core integration and AI regression."
+        if split
+        else "Red cards mark the critical paths to pilot launch."
+    )
+    yield text(
+        42, 116, f"{sum(counts)} tasks across four phases. {subtitle}", 23, "#3b4e64"
+    )
+    for i, (name, desc, palette) in enumerate(summary):
+        x = 1516 + i * 224
+        border, fill, _, ink = palette.split()
+        yield box(x, 32, 208, 92, fill, border, 1.8, 12)
+        yield text(x + 104, 71, name, 28, ink, 750, "middle")
+        yield text(x + 104, 102, desc, 16, ink, 650, "middle")
 
-    def caption(key, x, y, w, label):
-        yield f'{key} [shape=plain, style="", fixedsize=false, pos="{x + w / 2},{-y}!", label=<<TABLE BORDER="0" CELLBORDER="0" WIDTH="{w}" CELLPADDING="0"><TR><TD ALIGN="LEFT">{label}</TD></TR></TABLE>>]'
-
-    yield from caption(
-        "title",
-        0,
-        25,
-        1190,
-        '<FONT POINT-SIZE="40"><B>Memora development network</B></FONT>',
-    )
-    yield from caption(
-        "stats",
-        1450,
-        25,
-        588,
-        f'<FONT POINT-SIZE="25"><B>{len(rows)} tasks   &#183;   {duration} workdays   &#183;   {len(paths)} critical paths</B></FONT>',
-    )
-    yield from caption(
-        "guide",
-        0,
-        78,
-        width,
-        '<FONT POINT-SIZE="19"><FONT COLOR="#B52138"><B>Critical path</B></FONT>      <FONT COLOR="#16649A"><B>Parallel work</B></FONT>      <FONT COLOR="#087453"><B>Pilot launch</B></FONT>          IDs below each task list all prerequisites. Arrows show local links and both full critical paths.</FONT>',
-    )
-    for index, heading, y in [
-        (1, "Foundation, learning and mobile", 132),
-        (2, "Physics content and AI pipeline", 704),
-        (3, "Quality assurance and release", 1122),
-    ]:
-        yield from caption(
-            f"section{index}",
-            0,
-            y,
-            width,
-            f'<FONT POINT-SIZE="24" COLOR="#185F79"><B>0{index}   /   {heading}</B></FONT>',
+    x = 40
+    seen = set()
+    for i, (name, palette, columns) in enumerate(PHASES):
+        border, _, tint, ink = palette.split()
+        width = 636 if i else 320
+        if i:
+            yield arrow(x - 42, 736, 40)
+        yield box(x, 164, width, 1144, "white", "#c4d0dc", 2, 14)
+        yield box(x + 1, 165, width - 2, 66, tint, radius=13)
+        yield box(x + 1, 197, width - 2, 34, tint, radius=0)
+        yield text(
+            x + 18, 206, f"PHASE {i + 1} · {name.upper()}", 23 if i else 18, ink, 750
         )
-    for i, band in enumerate(bands):
-        pitch = (width + 40) / len(band)
-        for j, number in enumerate(band):
-            k = f"T{number:02}"
-            x = (j + 0.5) * pitch - 20
-            y = [240, 410, 580, 812, 997, 1232][i]
-            positions[k] = (x, i, j)
-            border, fill = (
-                ("#BF2841", "#FFF1F2") if k in critical else ("#3675A3", "#EAF4FE")
-            )
-            if k == "T31":
-                border, fill = "#087453", "#E2F7ED"
-            row = rows[k]
-            name = "<BR/>".join(textwrap.wrap(escape(labels[k]), 17 if i < 3 else 23))
-            deps = re.findall(r"T\d+", row[3])
-            parts = ["  ".join(deps[s : s + 5]) for s in range(0, len(deps), 5)]
-            footer = "<BR/>".join(parts) or "Start"
-            card = (
-                '<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="0">'
-                f'<TR><TD HEIGHT="30"><FONT COLOR="{border}" POINT-SIZE="23"><B>{k}</B></FONT>   <FONT POINT-SIZE="17">{row[2]}d</FONT></TD></TR>'
-                f'<TR><TD HEIGHT="57"><FONT POINT-SIZE="{20 if i < 3 else 22}"><B>{name}</B></FONT></TD></TR>'
-                f'<TR><TD HEIGHT="{40 if i >= 3 else 26}"><FONT POINT-SIZE="17" COLOR="#324F65">{footer}</FONT></TD></TR></TABLE>'
-            )
-            yield f'{k} [pos="{x},{-y}!", width={(pitch - 40) / 72}, height={130 / 72 if i < 3 else 146 / 72}, color="{border}", fillcolor="{fill}", penwidth={3 if k in critical else 1.6}, label=<{card}>]'
-    if len(positions) != sum(map(len, bands)) or positions.keys() != rows.keys():
-        raise ValueError("Every task must have one card")
-    # Route only neighboring links. A critical diagonal owns its gap.
-    diagonals = set()
-    for p, k in sorted(edges, key=lambda edge: edge not in tight):
-        x, i, j = positions[p]
-        u, a, b = positions[k]
-        diagonal = (
-            abs(i - a) == 1 and abs(j - b) == 1 and len(bands[i]) == len(bands[a])
+        yield text(
+            x + width - 16,
+            206,
+            f"{counts[i]} tasks",
+            18 if i else 15,
+            border,
+            700,
+            "end",
         )
-        gap = (min(i, a), min(j, b))
-        nearby = (i == a and abs(j - b) == 1) or (abs(i - a) == 1 and abs(x - u) < 65)
-        if diagonal and gap not in diagonals:
-            diagonals.add(gap)
-            nearby = True
-        if (p, k) in tight:
-            yield f'{p} -> {k} [color="#BF2841", penwidth=4.6, arrowsize=1.25]'
-        elif nearby:
-            yield f'{p} -> {k} [color="#49799D", penwidth=2.8, arrowsize=1.05]'
-    yield "}"
+        for j, column in enumerate(columns):
+            keys = [f"T{n:02}" for n in column]
+            if split and "T26" in keys:
+                keys[keys.index("T26")] = "T26B"
+            if split and "T25" in keys:
+                keys.insert(keys.index("T25") + 1, "T26A")
+            gap = {8: 12, 7: 16, 6: 24, 5: 48}[len(keys)]
+            height = (1040 + gap) / len(keys) - gap
+            left = x + 16 + j * 312
+            cw = 292 if i else 288
+            for index, key in enumerate(keys):
+                if key in seen:
+                    raise ValueError(f"Duplicate card {key}")
+                seen.add(key)
+                y = 248 + index * (height + gap)
+                if index and (keys[index - 1], key) in tight and gap >= 24:
+                    yield arrow(left + cw / 2, y - gap + 3, gap - 6, True)
+                yield from card(
+                    rows[key],
+                    SHORT_NAMES.get(key, labels[key]),
+                    areas[key[:3]],
+                    i + 1,
+                    palette,
+                    left,
+                    y,
+                    cw,
+                    height,
+                )
+        x += width + 44
+    if seen != rows.keys() or {key[:3] for key in seen} != areas.keys():
+        raise ValueError("Card layout must cover every task and schedule row")
+    yield box(40, 1332, 2360, 68, "white", "#c4d0dc", 1.5, 12)
+    legend = [(name, palette) for name, palette, _ in PHASES] + [
+        ("Zero-float task", RED),
+        ("Pilot launch", GREEN),
+    ]
+    for a, (name, palette) in zip(
+        [68, 372, 732, 1020, 1452, 1820], legend, strict=True
+    ):
+        border, fill, _, _ = palette.split()
+        yield box(a, 1354, 24, 24, fill, border, 2, 5)
+        yield text(a + 38, 1373, name, 19, weight=600)
+    yield text(2368, 1373, "Day ranges use earliest starts.", 18, "#3b4e64", 500, "end")
+    yield "</svg>"
 
 
 def build():
-    subprocess.run(
-        ["neato", "-n2", "-Tpng:cairo", "-Gdpi=210", "-o", str(OUTPUT)],
-        input="\n".join(network()).encode(),
-        check=True,
+    browser = (
+        os.getenv("CHROME_BIN")
+        or shutil.which("chromium")
+        or shutil.which("google-chrome")
+        or r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
     )
+    html = "\n".join(
+        diagram(PLAN.read_text(encoding="utf-8"), TABLE.read_text(encoding="utf-8"))
+    )
+    with TemporaryDirectory() as tmp:
+        source = Path(tmp) / "diagram.html"
+        source.write_text(html, encoding="utf-8")
+        png = source.with_suffix(".png")
+        subprocess.run(
+            [
+                browser,
+                "--headless",
+                "--disable-gpu",
+                "--no-first-run",
+                "--disable-background-networking",
+                f"--user-data-dir={tmp}/profile",
+                f"--window-size={WIDTH},{HEIGHT}",
+                "--force-device-scale-factor=2",
+                f"--screenshot={png}",
+                source.as_uri(),
+            ],
+            check=True,
+            timeout=60,
+        )
+        shutil.copyfile(png, OUTPUT)
     print(OUTPUT)
 
 

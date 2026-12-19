@@ -37,7 +37,9 @@ The estimates describe task effort and provide a CPM baseline. The calculated 78
 
 ![Memora development network with the AI pipeline and both 78-workday critical paths highlighted in red](./Memora_Development_Network_Diagram.png)
 
-The Mermaid graph and CPM table below drive the PNG. Regenerate it with `python tools/docs/build_network_diagram.py` from the repository root using Graphviz with Cairo PNG support.
+The PNG groups tasks by phase. Gray arrows show phase order, and red arrows connect adjacent critical tasks. Each card lists all direct prerequisites and its earliest start and finish days. The Mermaid graph below shows every dependency.
+
+Regenerate the PNG from the repository root with `python tools/docs/build_network_diagram.py`. The generator reads this plan and the master task table. It uses headless Chromium, Chrome or Microsoft Edge. Set `CHROME_BIN` to the browser executable if needed.
 
 ```mermaid
 flowchart TD
