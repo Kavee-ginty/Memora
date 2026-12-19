@@ -97,12 +97,11 @@ class ProgressRepository {
 
   Future<HomeResponse> home() async {
     final result = await _readHome();
-    // The planner runs on the first request for today's mission. Never
-    // fabricate a duration or use the number due as the mission size.
+    // The planner also considers upcoming first reviews, even when the
+    // reef has zero memories due right now.
     if (canPlan?.call() == true &&
         result.mission == null &&
-        result.state == HomeResponseStateEnum.caredFor &&
-        (result.reef?.dueMemoryCount ?? 0) > 0) {
+        result.state == HomeResponseStateEnum.caredFor) {
       final plan = await _request(
         (headers) => client.getMissionsApi().getTodayMission(
           xCorrelationID: generateUuid(),

@@ -19,7 +19,8 @@ import '../domain/consent_state.dart';
 /// policy names and versions, and one explicit acceptance checkbox per policy.
 /// It never invents policy text, links or legal claims.
 class ConsentReviewScreen extends ConsumerStatefulWidget {
-  const ConsentReviewScreen({super.key});
+  const ConsentReviewScreen({super.key, this.forMaterial = false});
+  final bool forMaterial;
 
   @override
   ConsumerState<ConsentReviewScreen> createState() =>
@@ -32,7 +33,9 @@ class _ConsentReviewScreenState extends ConsumerState<ConsentReviewScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        ref.read(consentControllerProvider.notifier).load();
+        ref
+            .read(consentControllerProvider.notifier)
+            .load(forMaterial: widget.forMaterial);
       }
     });
   }
@@ -47,6 +50,9 @@ class _ConsentReviewScreenState extends ConsumerState<ConsentReviewScreen> {
         backgroundColor: MemoraColors.surfaceSoft,
         elevation: 0,
         automaticallyImplyLeading: false,
+        leading: widget.forMaterial
+            ? BackButton(onPressed: () => context.go(AppRoutes.home))
+            : null,
         title: const Text('Consent'),
         actions: <Widget>[
           TextButton(onPressed: _signOut, child: const Text('Sign out')),
@@ -70,7 +76,9 @@ class _ConsentReviewScreenState extends ConsumerState<ConsentReviewScreen> {
               state.errorMessage ??
               'Check your connection and try again to continue.',
           primaryLabel: 'Retry',
-          onPrimary: () => ref.read(consentControllerProvider.notifier).load(),
+          onPrimary: () => ref
+              .read(consentControllerProvider.notifier)
+              .load(forMaterial: widget.forMaterial),
           onSignOut: _signOut,
         );
       case ConsentPhase.blocked:
@@ -80,7 +88,9 @@ class _ConsentReviewScreenState extends ConsumerState<ConsentReviewScreen> {
               'A required policy is not supported by this version of Memora. '
               'Update the app or contact support to continue.',
           primaryLabel: 'Retry',
-          onPrimary: () => ref.read(consentControllerProvider.notifier).load(),
+          onPrimary: () => ref
+              .read(consentControllerProvider.notifier)
+              .load(forMaterial: widget.forMaterial),
           onSignOut: _signOut,
         );
       case ConsentPhase.completed:
@@ -135,7 +145,11 @@ class _ConsentReviewScreenState extends ConsumerState<ConsentReviewScreen> {
         const SizedBox(height: MemoraSpacing.space24),
         MemoraButton(
           label: required.isEmpty ? 'Continue to Home' : 'Continue',
-          onPressed: canContinue ? _continue : null,
+          onPressed: canContinue
+              ? (required.isEmpty && widget.forMaterial
+                    ? () => context.go(AppRoutes.home)
+                    : _continue)
+              : null,
         ),
       ],
     );
@@ -166,6 +180,7 @@ class _ConsentReviewScreenState extends ConsumerState<ConsentReviewScreen> {
     final state = ref.read(consentControllerProvider);
     if (state.phase != ConsentPhase.completed) return;
 
+    if (widget.forMaterial) return;
     final sessionController = ref.read(sessionControllerProvider.notifier);
     final target = sessionController.consumeSafeReturnLocation();
     if (!mounted) return;

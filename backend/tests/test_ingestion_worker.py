@@ -416,6 +416,42 @@ def test_openrouter_extraction_provider_success_and_resilience() -> None:
     assert candidates[1].source_locator == {"kind": "page", "page": 1}  # Fallback locator
 
 
+def test_openrouter_resolves_only_unambiguous_approved_concept_ids() -> None:
+    def respond(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> dict[str, Any]:
+        assert payload["response_format"] == {"type": "json_object"}
+        assert "payload must be a JSON object" in payload["messages"][1]["content"][0]["text"]
+        items = [
+            {
+                "candidate_type": "concept",
+                "payload": {"title": title, "concept_id": "fake", "concept_version_id": "fake"},
+            }
+            for title in (" velocity ", "Unknown", "Shared")
+        ]
+        content = json.dumps({"candidates": items})
+        return {"choices": [{"message": {"content": content}}]}
+
+    provider = OpenRouterExtractionProvider(
+        api_key="test-key",
+        model="openrouter/auto",
+        post_json=respond,
+    )
+    candidates = provider.extract(
+        manual_text="Synthetic",
+        file_bytes=None,
+        media_type=None,
+        declared_name=None,
+        aliases=[
+            {"alias_text": title, "concept_id": str(i), "concept_version_id": str(i + 10)}
+            for i, title in enumerate(("Velocity", "Shared", "Shared"))
+        ],
+    )
+    assert candidates[0].payload["concept_id"] == "0"
+    assert candidates[0].payload["concept_version_id"] == "10"
+    for candidate in candidates[1:]:
+        assert "concept_id" not in candidate.payload
+        assert "concept_version_id" not in candidate.payload
+
+
 def test_openrouter_extraction_provider_error_handling() -> None:
     def _failing_post(*args: Any, **kwargs: Any) -> Any:
         raise TimeoutError("Connection timed out")
