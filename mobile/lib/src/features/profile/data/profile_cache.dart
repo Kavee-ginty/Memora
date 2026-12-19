@@ -4,15 +4,57 @@ import '../../auth/data/secure_auth_storage.dart';
 import '../domain/profile_settings.dart';
 import 'profile_repository.dart';
 
+typedef PendingAccessibility = ({
+  AccessibilitySettings draft,
+  String key,
+  int version,
+  String owner,
+});
+
 class ProfileCache {
   const ProfileCache(this.storage);
 
   final AppLocalStorage storage;
 
+  Future<void> queue(String account, PendingAccessibility? pending) =>
+      storage.writeSnapshot(
+        account,
+        'accessibility',
+        pending == null
+            ? null
+            : jsonEncode({
+                'schema': 1,
+                'owner': pending.owner,
+                'version': pending.version,
+                'key': pending.key,
+                'accessibility': _encodeAccessibility(pending.draft),
+              }),
+      );
+
+  Future<PendingAccessibility?> pending(String account) async {
+    try {
+      final raw = await storage.readSnapshot(account, 'accessibility');
+      if (raw == null) return null;
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      if (data['schema'] != 1) return null;
+      return (
+        owner: data['owner'] as String,
+        key: data['key'] as String,
+        version: _version(data),
+        draft: _accessibility(data),
+      );
+    } catch (_) {
+      // A failed storage read must not delete an unsent change.
+      return null;
+    }
+  }
+
   /// Restore presentation-only settings while the same provider session is
   /// bootstrapping. Private profile data still requires a verified app owner.
   Future<AccessibilitySettings?> readStartupAccessibility(String userId) async {
     try {
+      final queued = await pending(userId);
+      if (queued != null) return queued.draft;
       final data = await _read(userId);
       if (data == null) return null;
       final preferences = data['preferences'] as Map<String, dynamic>;
@@ -128,17 +170,19 @@ class ProfileCache {
           'timezone': n.timezone,
           'dailyLimit': n.dailyLimit,
           'preview': n.preview.name,
-          'accessibility': {
-            'reducedMotion': a.reducedMotion,
-            'soundEnabled': a.soundEnabled,
-            'hapticsEnabled': a.hapticsEnabled,
-            'timerVisible': a.timerVisible,
-            'highContrast': a.highContrast,
-          },
+          'accessibility': _encodeAccessibility(a),
         },
       }),
     );
   }
+
+  static Map<String, bool> _encodeAccessibility(AccessibilitySettings a) => {
+    'reducedMotion': a.reducedMotion,
+    'soundEnabled': a.soundEnabled,
+    'hapticsEnabled': a.hapticsEnabled,
+    'timerVisible': a.timerVisible,
+    'highContrast': a.highContrast,
+  };
 
   static int _version(Map<String, dynamic> data) {
     final version = data['version'] as int;

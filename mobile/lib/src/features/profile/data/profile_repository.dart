@@ -173,6 +173,19 @@ class MemoraProfileRepository implements ProfileRepository {
     } on DioException catch (error) {
       final status = error.response?.statusCode;
       if (status == 401) throw _expired;
+      if (status == null &&
+          const {
+            DioExceptionType.connectionError,
+            DioExceptionType.connectionTimeout,
+            DioExceptionType.sendTimeout,
+            DioExceptionType.receiveTimeout,
+          }.contains(error.type)) {
+        throw const ProfileFailure(
+          'disconnected',
+          'You may be offline. Check your connection and try again.',
+          retryable: true,
+        );
+      }
       final envelope = parseApiErrorEnvelope(error.response?.data)?.error;
       final safe = mapDioExceptionToFailure(error);
       final seconds =

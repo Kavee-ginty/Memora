@@ -4,25 +4,32 @@
 
 // ignore_for_file: unused_element
 import 'package:built_collection/built_collection.dart';
+import 'package:memora_api_client/src/model/date.dart';
 import 'package:memora_api_client/src/model/home_mission.dart';
 import 'package:memora_api_client/src/model/reef_summary.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
+import 'package:memora_api_client/src/optional.dart';
 
 part 'home_response.g.dart';
 
 /// HomeResponse
 ///
 /// Properties:
+/// * [localDate]
 /// * [mission]
 /// * [reef]
 /// * [serverTime]
 /// * [state]
 /// * [streakDays]
+/// * [timezone]
 /// * [xpBalance]
 @BuiltValue()
 abstract class HomeResponse
     implements Built<HomeResponse, HomeResponseBuilder> {
+  @BuiltValueField(wireName: r'local_date')
+  Optional<Date?> get localDate;
+
   @BuiltValueField(wireName: r'mission')
   HomeMission? get mission;
 
@@ -39,6 +46,9 @@ abstract class HomeResponse
   @BuiltValueField(wireName: r'streak_days')
   int get streakDays;
 
+  @BuiltValueField(wireName: r'timezone')
+  Optional<String?> get timezone;
+
   @BuiltValueField(wireName: r'xp_balance')
   int get xpBalance;
 
@@ -47,7 +57,9 @@ abstract class HomeResponse
   factory HomeResponse([void updates(HomeResponseBuilder b)]) = _$HomeResponse;
 
   @BuiltValueHook(initializeBuilder: true)
-  static void _defaults(HomeResponseBuilder b) => b;
+  static void _defaults(HomeResponseBuilder b) => b
+    ..localDate = Optional.absent()
+    ..timezone = Optional.absent();
 
   @BuiltValueSerializer(custom: true)
   static Serializer<HomeResponse> get serializer => _$HomeResponseSerializer();
@@ -65,6 +77,18 @@ class _$HomeResponseSerializer implements PrimitiveSerializer<HomeResponse> {
     HomeResponse object, {
     FullType specifiedType = FullType.unspecified,
   }) sync* {
+    if (object.localDate.isPresent) {
+      yield r'local_date';
+      final optionalValue = object.localDate.value;
+      if (optionalValue == null) {
+        yield null;
+      } else {
+        yield serializers.serialize(
+          optionalValue,
+          specifiedType: const FullType.nullable(Date),
+        );
+      }
+    }
     yield r'mission';
     yield object.mission == null
         ? null
@@ -94,6 +118,18 @@ class _$HomeResponseSerializer implements PrimitiveSerializer<HomeResponse> {
       object.streakDays,
       specifiedType: const FullType(int),
     );
+    if (object.timezone.isPresent) {
+      yield r'timezone';
+      final optionalValue = object.timezone.value;
+      if (optionalValue == null) {
+        yield null;
+      } else {
+        yield serializers.serialize(
+          optionalValue,
+          specifiedType: const FullType.nullable(String),
+        );
+      }
+    }
     yield r'xp_balance';
     yield serializers.serialize(
       object.xpBalance,
@@ -124,6 +160,13 @@ class _$HomeResponseSerializer implements PrimitiveSerializer<HomeResponse> {
       final key = serializedList[i] as String;
       final value = serializedList[i + 1];
       switch (key) {
+        case r'local_date':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(Date),
+          ) as Date?;
+          result.localDate = Optional.present(valueDes);
+          break;
         case r'mission':
           final valueDes = serializers.deserialize(
             value,
@@ -160,6 +203,13 @@ class _$HomeResponseSerializer implements PrimitiveSerializer<HomeResponse> {
             specifiedType: const FullType(int),
           ) as int;
           result.streakDays = valueDes;
+          break;
+        case r'timezone':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          result.timezone = Optional.present(valueDes);
           break;
         case r'xp_balance':
           final valueDes = serializers.deserialize(

@@ -219,9 +219,22 @@ void main() {
     expect(applied(), isTrue);
     transport.loseNextResponse = true;
     await tap(save);
-    expect(applied(), isFalse);
+    // A lost acknowledgement leaves the durable local choice active.
+    expect(applied(), isTrue);
+    expect(state().failure?.code, 'sync_pending');
+    expect(
+      state().confirmed?.preferences.fields.accessibility.reducedMotion,
+      isFalse,
+    );
     final lostResponse = transport.patches.last;
+    final sent = transport.patches.length;
     await tap(retry);
+    expect(transport.patches, hasLength(sent));
+    expect(state().failure, isNull);
+    expect(
+      state().confirmed?.preferences.fields.accessibility.reducedMotion,
+      isTrue,
+    );
     expect(transport.patches.last.key, lostResponse.key);
     expect(transport.patches.last.body, lostResponse.body);
     expect(transport.preferences['version'], 2);

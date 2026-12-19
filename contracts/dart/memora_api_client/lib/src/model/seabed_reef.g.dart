@@ -96,6 +96,12 @@ class _$SeabedReef extends SeabedReef {
   @override
   final num healthScore;
   @override
+  final Optional<String?> lastMissionAt;
+  @override
+  final Optional<String?> nextReviewAt;
+  @override
+  final Optional<int?> pathMemories;
+  @override
   final num prerequisiteRisk;
   @override
   final String projectedAt;
@@ -103,6 +109,8 @@ class _$SeabedReef extends SeabedReef {
   final String projectionVersion;
   @override
   final num recentEvidenceScore;
+  @override
+  final Optional<int?> reviewedMemories;
   @override
   final String sourceWatermark;
   @override
@@ -117,10 +125,14 @@ class _$SeabedReef extends SeabedReef {
       {required this.condition,
       required this.dueMemoryCount,
       required this.healthScore,
+      required this.lastMissionAt,
+      required this.nextReviewAt,
+      required this.pathMemories,
       required this.prerequisiteRisk,
       required this.projectedAt,
       required this.projectionVersion,
       required this.recentEvidenceScore,
+      required this.reviewedMemories,
       required this.sourceWatermark,
       required this.subjectId,
       required this.subjectName})
@@ -139,10 +151,14 @@ class _$SeabedReef extends SeabedReef {
         condition == other.condition &&
         dueMemoryCount == other.dueMemoryCount &&
         healthScore == other.healthScore &&
+        lastMissionAt == other.lastMissionAt &&
+        nextReviewAt == other.nextReviewAt &&
+        pathMemories == other.pathMemories &&
         prerequisiteRisk == other.prerequisiteRisk &&
         projectedAt == other.projectedAt &&
         projectionVersion == other.projectionVersion &&
         recentEvidenceScore == other.recentEvidenceScore &&
+        reviewedMemories == other.reviewedMemories &&
         sourceWatermark == other.sourceWatermark &&
         subjectId == other.subjectId &&
         subjectName == other.subjectName;
@@ -154,10 +170,14 @@ class _$SeabedReef extends SeabedReef {
     _$hash = $jc(_$hash, condition.hashCode);
     _$hash = $jc(_$hash, dueMemoryCount.hashCode);
     _$hash = $jc(_$hash, healthScore.hashCode);
+    _$hash = $jc(_$hash, lastMissionAt.hashCode);
+    _$hash = $jc(_$hash, nextReviewAt.hashCode);
+    _$hash = $jc(_$hash, pathMemories.hashCode);
     _$hash = $jc(_$hash, prerequisiteRisk.hashCode);
     _$hash = $jc(_$hash, projectedAt.hashCode);
     _$hash = $jc(_$hash, projectionVersion.hashCode);
     _$hash = $jc(_$hash, recentEvidenceScore.hashCode);
+    _$hash = $jc(_$hash, reviewedMemories.hashCode);
     _$hash = $jc(_$hash, sourceWatermark.hashCode);
     _$hash = $jc(_$hash, subjectId.hashCode);
     _$hash = $jc(_$hash, subjectName.hashCode);
@@ -171,10 +191,14 @@ class _$SeabedReef extends SeabedReef {
           ..add('condition', condition)
           ..add('dueMemoryCount', dueMemoryCount)
           ..add('healthScore', healthScore)
+          ..add('lastMissionAt', lastMissionAt)
+          ..add('nextReviewAt', nextReviewAt)
+          ..add('pathMemories', pathMemories)
           ..add('prerequisiteRisk', prerequisiteRisk)
           ..add('projectedAt', projectedAt)
           ..add('projectionVersion', projectionVersion)
           ..add('recentEvidenceScore', recentEvidenceScore)
+          ..add('reviewedMemories', reviewedMemories)
           ..add('sourceWatermark', sourceWatermark)
           ..add('subjectId', subjectId)
           ..add('subjectName', subjectName))
@@ -199,6 +223,21 @@ class SeabedReefBuilder implements Builder<SeabedReef, SeabedReefBuilder> {
   num? get healthScore => _$this._healthScore;
   set healthScore(num? healthScore) => _$this._healthScore = healthScore;
 
+  Optional<String?>? _lastMissionAt;
+  Optional<String?>? get lastMissionAt => _$this._lastMissionAt;
+  set lastMissionAt(Optional<String?>? lastMissionAt) =>
+      _$this._lastMissionAt = lastMissionAt;
+
+  Optional<String?>? _nextReviewAt;
+  Optional<String?>? get nextReviewAt => _$this._nextReviewAt;
+  set nextReviewAt(Optional<String?>? nextReviewAt) =>
+      _$this._nextReviewAt = nextReviewAt;
+
+  Optional<int?>? _pathMemories;
+  Optional<int?>? get pathMemories => _$this._pathMemories;
+  set pathMemories(Optional<int?>? pathMemories) =>
+      _$this._pathMemories = pathMemories;
+
   num? _prerequisiteRisk;
   num? get prerequisiteRisk => _$this._prerequisiteRisk;
   set prerequisiteRisk(num? prerequisiteRisk) =>
@@ -217,6 +256,11 @@ class SeabedReefBuilder implements Builder<SeabedReef, SeabedReefBuilder> {
   num? get recentEvidenceScore => _$this._recentEvidenceScore;
   set recentEvidenceScore(num? recentEvidenceScore) =>
       _$this._recentEvidenceScore = recentEvidenceScore;
+
+  Optional<int?>? _reviewedMemories;
+  Optional<int?>? get reviewedMemories => _$this._reviewedMemories;
+  set reviewedMemories(Optional<int?>? reviewedMemories) =>
+      _$this._reviewedMemories = reviewedMemories;
 
   String? _sourceWatermark;
   String? get sourceWatermark => _$this._sourceWatermark;
@@ -241,10 +285,14 @@ class SeabedReefBuilder implements Builder<SeabedReef, SeabedReefBuilder> {
       _condition = $v.condition;
       _dueMemoryCount = $v.dueMemoryCount;
       _healthScore = $v.healthScore;
+      _lastMissionAt = $v.lastMissionAt;
+      _nextReviewAt = $v.nextReviewAt;
+      _pathMemories = $v.pathMemories;
       _prerequisiteRisk = $v.prerequisiteRisk;
       _projectedAt = $v.projectedAt;
       _projectionVersion = $v.projectionVersion;
       _recentEvidenceScore = $v.recentEvidenceScore;
+      _reviewedMemories = $v.reviewedMemories;
       _sourceWatermark = $v.sourceWatermark;
       _subjectId = $v.subjectId;
       _subjectName = $v.subjectName;
@@ -275,6 +323,12 @@ class SeabedReefBuilder implements Builder<SeabedReef, SeabedReefBuilder> {
               dueMemoryCount, r'SeabedReef', 'dueMemoryCount'),
           healthScore: BuiltValueNullFieldError.checkNotNull(
               healthScore, r'SeabedReef', 'healthScore'),
+          lastMissionAt: BuiltValueNullFieldError.checkNotNull(
+              lastMissionAt, r'SeabedReef', 'lastMissionAt'),
+          nextReviewAt: BuiltValueNullFieldError.checkNotNull(
+              nextReviewAt, r'SeabedReef', 'nextReviewAt'),
+          pathMemories: BuiltValueNullFieldError.checkNotNull(
+              pathMemories, r'SeabedReef', 'pathMemories'),
           prerequisiteRisk: BuiltValueNullFieldError.checkNotNull(
               prerequisiteRisk, r'SeabedReef', 'prerequisiteRisk'),
           projectedAt: BuiltValueNullFieldError.checkNotNull(
@@ -283,6 +337,8 @@ class SeabedReefBuilder implements Builder<SeabedReef, SeabedReefBuilder> {
               projectionVersion, r'SeabedReef', 'projectionVersion'),
           recentEvidenceScore: BuiltValueNullFieldError.checkNotNull(
               recentEvidenceScore, r'SeabedReef', 'recentEvidenceScore'),
+          reviewedMemories: BuiltValueNullFieldError.checkNotNull(
+              reviewedMemories, r'SeabedReef', 'reviewedMemories'),
           sourceWatermark: BuiltValueNullFieldError.checkNotNull(
               sourceWatermark, r'SeabedReef', 'sourceWatermark'),
           subjectId: BuiltValueNullFieldError.checkNotNull(

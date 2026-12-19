@@ -72,6 +72,7 @@ export 'package:memora_api_client/src/model/mission_completion_result.dart';
 export 'package:memora_api_client/src/model/mission_item_response.dart';
 export 'package:memora_api_client/src/model/mission_manifest.dart';
 export 'package:memora_api_client/src/model/mission_manifest_item.dart';
+export 'package:memora_api_client/src/model/mission_media_links.dart';
 export 'package:memora_api_client/src/model/mission_reef_result.dart';
 export 'package:memora_api_client/src/model/mission_reward_grant.dart';
 export 'package:memora_api_client/src/model/mission_streak_result.dart';

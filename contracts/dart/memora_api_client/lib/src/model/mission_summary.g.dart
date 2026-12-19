@@ -116,6 +116,8 @@ class _$MissionSummary extends MissionSummary {
   @override
   final int plannedItemCount;
   @override
+  final Optional<int?> protectedCount;
+  @override
   final MissionSummaryStatusEnum status;
   @override
   final String subjectId;
@@ -135,6 +137,7 @@ class _$MissionSummary extends MissionSummary {
       required this.missionDate,
       required this.missionTimezone,
       required this.plannedItemCount,
+      required this.protectedCount,
       required this.status,
       required this.subjectId,
       required this.version})
@@ -159,6 +162,7 @@ class _$MissionSummary extends MissionSummary {
         missionDate == other.missionDate &&
         missionTimezone == other.missionTimezone &&
         plannedItemCount == other.plannedItemCount &&
+        protectedCount == other.protectedCount &&
         status == other.status &&
         subjectId == other.subjectId &&
         version == other.version;
@@ -176,6 +180,7 @@ class _$MissionSummary extends MissionSummary {
     _$hash = $jc(_$hash, missionDate.hashCode);
     _$hash = $jc(_$hash, missionTimezone.hashCode);
     _$hash = $jc(_$hash, plannedItemCount.hashCode);
+    _$hash = $jc(_$hash, protectedCount.hashCode);
     _$hash = $jc(_$hash, status.hashCode);
     _$hash = $jc(_$hash, subjectId.hashCode);
     _$hash = $jc(_$hash, version.hashCode);
@@ -195,6 +200,7 @@ class _$MissionSummary extends MissionSummary {
           ..add('missionDate', missionDate)
           ..add('missionTimezone', missionTimezone)
           ..add('plannedItemCount', plannedItemCount)
+          ..add('protectedCount', protectedCount)
           ..add('status', status)
           ..add('subjectId', subjectId)
           ..add('version', version))
@@ -247,6 +253,11 @@ class MissionSummaryBuilder
   set plannedItemCount(int? plannedItemCount) =>
       _$this._plannedItemCount = plannedItemCount;
 
+  Optional<int?>? _protectedCount;
+  Optional<int?>? get protectedCount => _$this._protectedCount;
+  set protectedCount(Optional<int?>? protectedCount) =>
+      _$this._protectedCount = protectedCount;
+
   MissionSummaryStatusEnum? _status;
   MissionSummaryStatusEnum? get status => _$this._status;
   set status(MissionSummaryStatusEnum? status) => _$this._status = status;
@@ -275,6 +286,7 @@ class MissionSummaryBuilder
       _missionDate = $v.missionDate;
       _missionTimezone = $v.missionTimezone;
       _plannedItemCount = $v.plannedItemCount;
+      _protectedCount = $v.protectedCount;
       _status = $v.status;
       _subjectId = $v.subjectId;
       _version = $v.version;
@@ -316,6 +328,8 @@ class MissionSummaryBuilder
               missionTimezone, r'MissionSummary', 'missionTimezone'),
           plannedItemCount: BuiltValueNullFieldError.checkNotNull(
               plannedItemCount, r'MissionSummary', 'plannedItemCount'),
+          protectedCount: BuiltValueNullFieldError.checkNotNull(
+              protectedCount, r'MissionSummary', 'protectedCount'),
           status: BuiltValueNullFieldError.checkNotNull(
               status, r'MissionSummary', 'status'),
           subjectId: BuiltValueNullFieldError.checkNotNull(

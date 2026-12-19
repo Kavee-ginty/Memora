@@ -198,7 +198,15 @@ RouteAccessResult? _evaluateDetailRoute(
 
   if (path == '/missions' || path.startsWith('/missions/')) {
     final segments = path.split('/');
-    if (segments.length != 4 || segments[3] != 'preview') {
+    final results = segments.length == 4 && segments[3] == 'results';
+    final preview = segments.length == 4 && segments[3] == 'preview';
+    final item =
+        (segments.length == 5 ||
+            (segments.length == 6 &&
+                const {'feedback', 'explanation'}.contains(segments[5]))) &&
+        segments[3] == 'item' &&
+        isCanonicalUuid(segments[4]);
+    if (!preview && !results && !item) {
       return const RouteAccessResult.malformedRoute();
     }
 
@@ -224,7 +232,8 @@ RouteAccessResult? _evaluateDetailRoute(
     }
 
     // 7. Active-mission constraints: only approved previewable states open.
-    if (!_previewableMissionStatuses.contains(mission.status)) {
+    if (!(results && mission.status == 'completed') &&
+        !_previewableMissionStatuses.contains(mission.status)) {
       return const RouteAccessResult.invalidWorkflowState();
     }
 

@@ -30,6 +30,7 @@ class HomeMission(BaseModel):
     mission_date: CalendarDate
     estimated_minutes: Annotated[int, Field(ge=1, le=7)]
     planned_item_count: Annotated[int, Field(ge=1, le=7)]
+    completed_item_count: Annotated[int, Field(ge=0)] | None = None
     completion_summary: MissionCompletionResult | None = None
 
 
@@ -40,10 +41,16 @@ class HomeResponse(BaseModel):
     xp_balance: Annotated[int, Field(ge=0)]
     streak_days: Annotated[int, Field(ge=0)]
     server_time: UtcDatetime
+    local_date: CalendarDate | None = None
+    timezone: str | None = None
 
 
 class SeabedReef(ReefSummary):
     subject_name: str
+    last_mission_at: UtcDatetime | None = None
+    next_review_at: UtcDatetime | None = None
+    path_memories: Annotated[int, Field(ge=0)] | None = None
+    reviewed_memories: Annotated[int, Field(ge=0)] | None = None
     prerequisite_risk: Annotated[float, Field(ge=0, le=1)]
     recent_evidence_score: Annotated[float, Field(ge=0, le=1)]
 

@@ -217,6 +217,69 @@ class AppLocalStorage {
     return pending;
   }
 
+  // Serialize pending answer writes with account cleanup.
+  String _missionKey(String userId) =>
+      'memora_mission_v1_${Uri.encodeComponent(userId)}';
+  Future<String?> readPendingMission(String userId) async {
+    await _profileWrites;
+    return _keyStore.read(_missionKey(userId));
+  }
+
+  Future<void> savePendingMission(String userId, String? value) =>
+      _queueProfileWrite(
+        () => value == null
+            ? _keyStore.delete(_missionKey(userId))
+            : _keyStore.write(_missionKey(userId), value),
+      );
+
+  // One unanswered item is allowed by the mission API. Never replace an
+  // unacknowledged operation, even when two controllers overlap during routing.
+  Future<void> replacePendingMission(
+    String userId,
+    String? expected,
+    String? value,
+  ) => _queueProfileWrite(() async {
+    final key = _missionKey(userId);
+    final current = await _keyStore.read(key);
+    if (current == value) return;
+    if (current != expected) throw StateError('Pending mission changed');
+    if (value == null) {
+      await _keyStore.delete(key);
+    } else {
+      await _keyStore.write(key, value);
+    }
+  });
+
+  String _questionKey(String userId) =>
+      'memora_active_question_${Uri.encodeComponent(userId)}';
+
+  Future<String?> readActiveQuestion(String userId) async {
+    await _profileWrites;
+    return _keyStore.read(_questionKey(userId));
+  }
+
+  Future<void> saveActiveQuestion(String userId, String? value) =>
+      _queueProfileWrite(
+        () => value == null
+            ? _keyStore.delete(_questionKey(userId))
+            : _keyStore.write(_questionKey(userId), value),
+      );
+
+  String _snapshotKey(String userId, String view) =>
+      'memora_snapshot_${view}_${Uri.encodeComponent(userId)}';
+
+  Future<String?> readSnapshot(String userId, String view) async {
+    await _profileWrites;
+    return _keyStore.read(_snapshotKey(userId, view));
+  }
+
+  Future<void> writeSnapshot(String userId, String view, String? raw) =>
+      _queueProfileWrite(
+        () => raw == null
+            ? _keyStore.delete(_snapshotKey(userId, view))
+            : _keyStore.write(_snapshotKey(userId, view), raw),
+      );
+
   Future<bool> isOnboardingCompleted() async {
     try {
       final value = await _keyStore.read(_onboardingKey);
@@ -251,6 +314,23 @@ class AppLocalStorage {
   /// onboarding completion state.
   Future<void> clearAccountScopedData({String? userId}) async {
     if (userId == null) return;
+    try {
+      await savePendingMission(userId, null);
+    } catch (_) {
+      // Continue clearing the other account records.
+    }
+    try {
+      await saveActiveQuestion(userId, null);
+    } catch (_) {
+      // A failed cache deletion must not prevent the rest of sign-out.
+    }
+    for (final view in ['home', 'seabed', 'accessibility']) {
+      try {
+        await writeSnapshot(userId, view, null);
+      } catch (_) {
+        // Continue with the other records on a per-key storage failure.
+      }
+    }
     try {
       await clearProfileCache(userId);
     } catch (_) {

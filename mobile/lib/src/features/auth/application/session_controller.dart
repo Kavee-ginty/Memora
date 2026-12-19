@@ -429,6 +429,30 @@ class SessionController extends StateNotifier<AppSessionState> {
     }
   }
 
+  void clearEndedMission(String owner, String id) {
+    final data = state.bootstrapData;
+    if (data == null ||
+        data.profileSummary.userId != owner ||
+        data.activeMission?.id != id) {
+      return;
+    }
+    state = state.copyWith(
+      bootstrapData: data.copyWith(clearActiveMission: true),
+    );
+  }
+
+  void setTodayMission(String owner, ActiveMissionSummaryDomain mission) {
+    final data = state.bootstrapData;
+    if (data == null ||
+        data.profileSummary.userId != owner ||
+        !data.subjects.any((s) => s.id == mission.subjectId)) {
+      return;
+    }
+    state = state.copyWith(
+      bootstrapData: data.copyWith(activeMission: mission),
+    );
+  }
+
   /// Adds or refreshes a pending privacy summary without changing account
   /// status.
   ///

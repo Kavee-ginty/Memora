@@ -89,6 +89,8 @@ class _$HomeResponseStateEnumSerializer
 
 class _$HomeResponse extends HomeResponse {
   @override
+  final Optional<Date?> localDate;
+  @override
   final HomeMission? mission;
   @override
   final ReefSummary? reef;
@@ -99,17 +101,21 @@ class _$HomeResponse extends HomeResponse {
   @override
   final int streakDays;
   @override
+  final Optional<String?> timezone;
+  @override
   final int xpBalance;
 
   factory _$HomeResponse([void Function(HomeResponseBuilder)? updates]) =>
       (HomeResponseBuilder()..update(updates))._build();
 
   _$HomeResponse._(
-      {this.mission,
+      {required this.localDate,
+      this.mission,
       this.reef,
       required this.serverTime,
       required this.state,
       required this.streakDays,
+      required this.timezone,
       required this.xpBalance})
       : super._();
   @override
@@ -123,22 +129,26 @@ class _$HomeResponse extends HomeResponse {
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
     return other is HomeResponse &&
+        localDate == other.localDate &&
         mission == other.mission &&
         reef == other.reef &&
         serverTime == other.serverTime &&
         state == other.state &&
         streakDays == other.streakDays &&
+        timezone == other.timezone &&
         xpBalance == other.xpBalance;
   }
 
   @override
   int get hashCode {
     var _$hash = 0;
+    _$hash = $jc(_$hash, localDate.hashCode);
     _$hash = $jc(_$hash, mission.hashCode);
     _$hash = $jc(_$hash, reef.hashCode);
     _$hash = $jc(_$hash, serverTime.hashCode);
     _$hash = $jc(_$hash, state.hashCode);
     _$hash = $jc(_$hash, streakDays.hashCode);
+    _$hash = $jc(_$hash, timezone.hashCode);
     _$hash = $jc(_$hash, xpBalance.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
@@ -147,11 +157,13 @@ class _$HomeResponse extends HomeResponse {
   @override
   String toString() {
     return (newBuiltValueToStringHelper(r'HomeResponse')
+          ..add('localDate', localDate)
           ..add('mission', mission)
           ..add('reef', reef)
           ..add('serverTime', serverTime)
           ..add('state', state)
           ..add('streakDays', streakDays)
+          ..add('timezone', timezone)
           ..add('xpBalance', xpBalance))
         .toString();
   }
@@ -160,6 +172,10 @@ class _$HomeResponse extends HomeResponse {
 class HomeResponseBuilder
     implements Builder<HomeResponse, HomeResponseBuilder> {
   _$HomeResponse? _$v;
+
+  Optional<Date?>? _localDate;
+  Optional<Date?>? get localDate => _$this._localDate;
+  set localDate(Optional<Date?>? localDate) => _$this._localDate = localDate;
 
   HomeMissionBuilder? _mission;
   HomeMissionBuilder get mission => _$this._mission ??= HomeMissionBuilder();
@@ -181,6 +197,10 @@ class HomeResponseBuilder
   int? get streakDays => _$this._streakDays;
   set streakDays(int? streakDays) => _$this._streakDays = streakDays;
 
+  Optional<String?>? _timezone;
+  Optional<String?>? get timezone => _$this._timezone;
+  set timezone(Optional<String?>? timezone) => _$this._timezone = timezone;
+
   int? _xpBalance;
   int? get xpBalance => _$this._xpBalance;
   set xpBalance(int? xpBalance) => _$this._xpBalance = xpBalance;
@@ -192,11 +212,13 @@ class HomeResponseBuilder
   HomeResponseBuilder get _$this {
     final $v = _$v;
     if ($v != null) {
+      _localDate = $v.localDate;
       _mission = $v.mission?.toBuilder();
       _reef = $v.reef?.toBuilder();
       _serverTime = $v.serverTime;
       _state = $v.state;
       _streakDays = $v.streakDays;
+      _timezone = $v.timezone;
       _xpBalance = $v.xpBalance;
       _$v = null;
     }
@@ -221,6 +243,8 @@ class HomeResponseBuilder
     try {
       _$result = _$v ??
           _$HomeResponse._(
+            localDate: BuiltValueNullFieldError.checkNotNull(
+                localDate, r'HomeResponse', 'localDate'),
             mission: _mission?.build(),
             reef: _reef?.build(),
             serverTime: BuiltValueNullFieldError.checkNotNull(
@@ -229,6 +253,8 @@ class HomeResponseBuilder
                 state, r'HomeResponse', 'state'),
             streakDays: BuiltValueNullFieldError.checkNotNull(
                 streakDays, r'HomeResponse', 'streakDays'),
+            timezone: BuiltValueNullFieldError.checkNotNull(
+                timezone, r'HomeResponse', 'timezone'),
             xpBalance: BuiltValueNullFieldError.checkNotNull(
                 xpBalance, r'HomeResponse', 'xpBalance'),
           );

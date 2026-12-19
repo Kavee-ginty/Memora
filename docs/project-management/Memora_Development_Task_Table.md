@@ -42,24 +42,24 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T07 | Auth bootstrap mobile and guarded routes | **Done** | Ginodh | 5 | T03, T05, T06 | `task/T07-mobile-auth-routes` | Mobile navigation |
 | T08 | Curriculum and knowledge graph seed | **Done** | Dima | 5 | T04, T05 | `task/T08-curriculum-graph` | Data and knowledge |
 | T09 | Learning ingestion backend | **Done** | Dasun | 7 | T05, T06, T08 | `task/T09-ingestion-backend` | API and worker |
-| T10 | Learning ingestion mobile | **Review** | Dasun | 6 | T07, T09 | `task/T10-ingestion-mobile` | Mobile feature |
+| T10 | Learning ingestion mobile | **Done** | Dasun | 6 | T07, T09 | `task/T10-ingestion-mobile` | Mobile feature |
 | T11 | Memory engine v1 | **Done** | Dasun | 7 | T08 | `task/T11-memory-engine` | Learning engine |
 | T12 | Question bank and grading backend | **Done** | Neleesha | 7 | T08, T05 | `task/T12-questions-grading` | Backend learning |
 | T13 | Mission assembly and completion backend | **Done** | Ginodh | 7 | T06, T11, T12 | `task/T13-mission-backend` | Backend learning |
-| T14 | Mission mobile experience | **Ready** | - | 7 | T07, T13 | `task/T14-mission-mobile` | Mobile feature |
+| T14 | Mission mobile experience | **Done** | Ginodh | 7 | T07, T13 | `task/T14-mission-mobile` | Mobile feature |
 | T15 | Progress XP streak and reef backend | **Done** | Ginodh | 5 | T11, T13 | `task/T15-progress-backend` | Backend engagement |
-| T16 | Progress mobile experience | **Ready** | - | 5 | T07, T15 | `task/T16-progress-mobile` | Mobile feature |
+| T16 | Progress mobile experience | **Done** | Ginodh | 5 | T07, T15 | `task/T16-progress-mobile` | Mobile feature |
 | T17 | Profile preferences and notifications backend | **Done** | Harsha | 4 | T06 | `task/T17-profile-backend` | Backend account |
-| T18 | Profile and settings mobile | **In Progress** | Codex | 4 | T07, T17 | `task/T18-profile-mobile` | Mobile feature |
-| T19 | Push notifications and deep links | **Review** | - | 4 | T07, T17 | `task/T19-push-deep-links` | Mobile and backend |
+| T18 | Profile and settings mobile | **Done** | Codex | 4 | T07, T17 | `task/T18-profile-mobile` | Mobile feature |
+| T19 | Push notifications and deep links | **Done** | Dasun | 4 | T07, T17 | `task/T19-push-deep-links` | Mobile and backend |
 | T20 | Privacy export and deletion backend | **Done** | Dima | 5 | T06, T04 | `task/T20-privacy-backend` | Backend privacy |
 | T21 | Privacy mobile experience | **Done** | Neleesha Peiris | 3 | T07, T20 | `task/T21-privacy-mobile` | Mobile feature |
-| T22 | Offline sync and idempotency hardening | **Ready** | - | 6 | T09, T13, T07 | `task/T22-offline-idempotency` | Cross-platform |
+| T22 | Offline sync and idempotency hardening | **Done** | Ginodh | 6 | T09, T13, T07 | `task/T22-offline-idempotency` | Cross-platform |
 | T23 | Observability and security hardening | **In Progress** | Dima | 5 | T02, T09, T13, T17, T20 | `task/T23-security-observability` | Platform |
-| T24 | Verified Physics pilot content | **Review** | Neleesha | 6 | T08, T12 | `task/T24-physics-content` | Academic content |
-| T25 | API contract and authorization tests | **Ready** | - | 5 | T09, T13, T15, T17, T20 | `task/T25-api-auth-tests` | QA and backend |
-| T26 | Cross-feature end-to-end integration | Blocked | - | 6 | T10, T14, T16, T18, T19, T21, T22, T25 | `task/T26-e2e-integration` | Integration |
-| T27 | Accessibility and visual QA | Blocked | - | 5 | T10, T14, T16, T18, T19, T21 | `task/T27-accessibility-visual-qa` | QA and mobile |
+| T24 | Verified Physics pilot content | **Done** | Neleesha | 6 | T08, T12 | `task/T24-physics-content` | Academic content |
+| T25 | API contract and authorization tests | **Done** | Ginodh | 5 | T09, T13, T15, T17, T20 | `task/T25-api-auth-tests` | QA and backend |
+| T26 | Cross-feature end-to-end integration | **Ready** | - | 6 | T10, T14, T16, T18, T19, T21, T22, T25 | `task/T26-e2e-integration` | Integration |
+| T27 | Accessibility and visual QA | **Ready** | - | 5 | T10, T14, T16, T18, T19, T21 | `task/T27-accessibility-visual-qa` | QA and mobile |
 | T28 | Load security and failure testing | Blocked | - | 5 | T23, T26 | `task/T28-load-security-tests` | QA and platform |
 | T29 | Staging release and UAT | Blocked | - | 4 | T24, T26, T27, T28 | `task/T29-staging-uat` | Release |
 | T30 | Pilot fixes and release candidate | Blocked | - | 5 | T29 | `task/T30-release-candidate` | Repository-wide |
@@ -340,8 +340,7 @@ record accepted by the repository owner as an approved deviation on 11 November
 
 ### T24 review evidence
 
-T24 is in **Review**, not Done. Route A is complete on
-`task/T24-physics-content`: all eight envelopes use `expert_review`, record an
+T24 is **Done**. In the merged Route A content, all eight envelopes use `expert_review`, record an
 explicit self-review by Malshani Perera (Physics Teacher, qualification reference
 `PostGraduate`) and are approved for import batch `T24-PHYS-PILOT-2026-11`. The
 reviewer is also the author. Independence is not claimed, and the qualification
@@ -353,18 +352,56 @@ preserved. `content/physics/pilot/REVIEW_RECORD.md` records the declaration,
 per-item decisions and reviewed/sealed hashes. The real envelopes were imported
 through `QuestionImportRepository` into a disposable PostgreSQL database; all
 eight rows carry the same non-null author and reviewer principal and an approved
-version. T24 remains Review until the Route A changes are committed, the branch is
-merged and the merged content is reviewed as part of `develop`. Full evidence is
-in `docs/evidence/T24_Content_Evidence.md`.
+version. [PR #46](https://github.com/Kavee-ginty/Memora/pull/46) merged at
+[`66783fd`](https://github.com/Kavee-ginty/Memora/commit/66783fd) with [passing CI](https://github.com/Kavee-ginty/Memora/actions/runs/41480954704).
+The pilot bundle is unchanged on `develop` at `2e82e3f`. All eight envelopes
+validated. The [merged database checks](https://github.com/Kavee-ginty/Memora/actions/runs/47637812525/job/146046250303)
+passed all 19 question tests, including the self-review import. The
+[content evidence](../evidence/T24_Content_Evidence.md) records three coverage
+gaps and the limits on source verification and redistribution.
 
 ## 7 Current next action
 
-T01-T09, T11-T13, T15, T17 and T20-T21 are merged and Done. T10 and T24 are in
-Review. T15 completed through pull request #57, merged into `develop` at
-`c4966aa`; all required CI checks passed. T14, T16, T19, T22, T23 and T25 are
-Ready; T18 is In Progress; later tasks remain blocked until all listed dependencies
-are Done.
+T01-T22 and T24 are Done. T23 (Dima) is In Progress.
+T25 (Ginodh) is Done after [PR #69](https://github.com/Kavee-ginty/Memora/pull/69) merged at `6379ce0`. See [test evidence](../evidence/T25_API_Contract_Evidence.md).
+T26 and T27 are Ready. T28-T31 are Blocked.
 
+T10 ([PR #50](https://github.com/Kavee-ginty/Memora/pull/50)) and
+T19 ([PR #55](https://github.com/Kavee-ginty/Memora/pull/55)) are Done.
+All eight T26 dependencies and all six T27 dependencies are complete.
+
+T22 completed in [PR #66](https://github.com/Kavee-ginty/Memora/pull/66)
+at [0f1edb2](https://github.com/Kavee-ginty/Memora/commit/0f1edb21e6625826ade4c6c83e8a89e8972027fc).
+The [offline sync evidence](../evidence/T22_Offline_Sync_Evidence.md) records the hosted Android runs and automated checks.
+
+The four merged tasks were checked against [develop CI](https://github.com/Kavee-ginty/Memora/actions/runs/47637812525)
+at `2e82e3f`. All four have completed prerequisites.
+
+T16 completed in [PR #64](https://github.com/Kavee-ginty/Memora/pull/64)
+at [2b458f0](https://github.com/Kavee-ginty/Memora/commit/2b458f0a4fcb059729f962d73812a283492c8e67).
+The [progress evidence](../evidence/T16_Progress_Evidence.md) records
+approval of all five reef states, Android device checks and offline recovery.
+Spoken screen-reader checks remain for T27.
+
+T14 completed in [PR #62](https://github.com/Kavee-ginty/Memora/pull/62)
+at [`75450ab`](https://github.com/Kavee-ginty/Memora/commit/75450ab).
+The [mission evidence](../evidence/T14_Mission_Evidence.md) records approval
+of all five captures, Android TalkBack confirmation and the owner's deferral
+of iOS VoiceOver testing.
+
+T10 merged in [PR #50](https://github.com/Kavee-ginty/Memora/pull/50) at
+`db66cc8`. The [nine ingestion captures](../evidence/T10_Visual_Accessibility_Evidence.md)
+passed comparison. Record screenshot approval and reviewer acknowledgment
+of D12 (connectivity inferred from failed requests) before closeout.
+
+T18 completed in [PR #54](https://github.com/Kavee-ginty/Memora/pull/54) at
+[`796924d`](https://github.com/Kavee-ginty/Memora/commit/796924d) with [passing CI](https://github.com/Kavee-ginty/Memora/actions/runs/47636703128).
+The [profile evidence](../evidence/T18_Profile_Settings_Evidence.md) records
+save, recovery, restart and accessibility tests, approval of seven captures
+and the owner's approved deferral of manual Android checks to T27.
+Exercise denied device permission with server notifications enabled during T19.
+
+T19 merged in [PR #55](https://github.com/Kavee-ginty/Memora/pull/55) at `f3a0089`.
 T19's implementation, automated evidence and the pending device-integration
 checklist are recorded in `docs/evidence/T19_Push_Evidence.md` and the study
 note. The task stays in Review until the Android/iOS device rows complete on
@@ -376,14 +413,7 @@ T21 completed through pull request #49, merged into `develop` at `d387506`. All
 required CI checks passed, and the real T20 PostgreSQL/durable-worker privacy
 contracts passed locally. The repository owner accepted the missing Android
 manual-device record as an approved deviation; T27 retains that full
-accessibility/device sweep. T26 and T27 remain Blocked by their other incomplete
-dependencies.
+accessibility/device sweep. At that merge, T26 and T27 were still Blocked.
 
-
-T24's next action is user commit, push, pull request and merge of the Route A
-changes. Do not mark T24 Done until that merge occurs. The qualified-review record
-is a self-review, and the qualification reference still lacks degree,
-institution, year and subject-specialisation evidence.
-
-T20 completed through pull request #38, merged into `develop` at `a243e79`. All required CI checks passed. Its successors were recalculated: T21 is Ready because T07 and T20 are Done; T23 and T25 remain Blocked by their other incomplete dependencies.
+T20 completed through pull request #38, merged into `develop` at `a243e79`. All required CI checks passed. At that merge, T21 became Ready and T23 and T25 were still Blocked.
 

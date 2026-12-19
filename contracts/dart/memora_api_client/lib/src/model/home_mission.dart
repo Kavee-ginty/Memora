@@ -15,6 +15,7 @@ part 'home_mission.g.dart';
 /// HomeMission
 ///
 /// Properties:
+/// * [completedItemCount]
 /// * [completionSummary]
 /// * [estimatedMinutes]
 /// * [id]
@@ -24,6 +25,9 @@ part 'home_mission.g.dart';
 /// * [subjectId]
 @BuiltValue()
 abstract class HomeMission implements Built<HomeMission, HomeMissionBuilder> {
+  @BuiltValueField(wireName: r'completed_item_count')
+  Optional<int?> get completedItemCount;
+
   @BuiltValueField(wireName: r'completion_summary')
   Optional<MissionCompletionResult?> get completionSummary;
 
@@ -51,8 +55,9 @@ abstract class HomeMission implements Built<HomeMission, HomeMissionBuilder> {
   factory HomeMission([void updates(HomeMissionBuilder b)]) = _$HomeMission;
 
   @BuiltValueHook(initializeBuilder: true)
-  static void _defaults(HomeMissionBuilder b) =>
-      b..completionSummary = Optional.absent();
+  static void _defaults(HomeMissionBuilder b) => b
+    ..completedItemCount = Optional.absent()
+    ..completionSummary = Optional.absent();
 
   @BuiltValueSerializer(custom: true)
   static Serializer<HomeMission> get serializer => _$HomeMissionSerializer();
@@ -70,6 +75,18 @@ class _$HomeMissionSerializer implements PrimitiveSerializer<HomeMission> {
     HomeMission object, {
     FullType specifiedType = FullType.unspecified,
   }) sync* {
+    if (object.completedItemCount.isPresent) {
+      yield r'completed_item_count';
+      final optionalValue = object.completedItemCount.value;
+      if (optionalValue == null) {
+        yield null;
+      } else {
+        yield serializers.serialize(
+          optionalValue,
+          specifiedType: const FullType.nullable(int),
+        );
+      }
+    }
     if (object.completionSummary.isPresent) {
       yield r'completion_summary';
       final optionalValue = object.completionSummary.value;
@@ -137,6 +154,13 @@ class _$HomeMissionSerializer implements PrimitiveSerializer<HomeMission> {
       final key = serializedList[i] as String;
       final value = serializedList[i + 1];
       switch (key) {
+        case r'completed_item_count':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(int),
+          ) as int?;
+          result.completedItemCount = Optional.present(valueDes);
+          break;
         case r'completion_summary':
           final valueDes = serializers.deserialize(
             value,

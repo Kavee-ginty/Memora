@@ -22,6 +22,21 @@ void main() {
       // TODO
     });
 
+    // Optional<String?> lastMissionAt
+    test('to test the property `lastMissionAt`', () async {
+      // TODO
+    });
+
+    // Optional<String?> nextReviewAt
+    test('to test the property `nextReviewAt`', () async {
+      // TODO
+    });
+
+    // Optional<int?> pathMemories
+    test('to test the property `pathMemories`', () async {
+      // TODO
+    });
+
     // num prerequisiteRisk
     test('to test the property `prerequisiteRisk`', () async {
       // TODO
@@ -39,6 +54,11 @@ void main() {
 
     // num recentEvidenceScore
     test('to test the property `recentEvidenceScore`', () async {
+      // TODO
+    });
+
+    // Optional<int?> reviewedMemories
+    test('to test the property `reviewedMemories`', () async {
       // TODO
     });
 

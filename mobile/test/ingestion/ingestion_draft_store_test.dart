@@ -195,6 +195,48 @@ void main() {
 
   group('IngestionDraftStore operation keys', () {
     test(
+      'concurrent retries share a key and preserve other operations',
+      () async {
+        final second = IngestionDraftStore(keyStore: keyStore);
+        final keys = await Future.wait([
+          store.operationKey(accountId: _accountA, operation: 'create'),
+          second.operationKey(accountId: _accountA, operation: 'create'),
+          store.operationKey(accountId: _accountA, operation: 'grant:upload-1'),
+        ]);
+        expect(keys[0], keys[1]);
+        expect(keys[0], isNot(keys[2]));
+        final restored = IngestionDraftStore(keyStore: keyStore);
+        expect(
+          await restored.operationKey(
+            accountId: _accountA,
+            operation: 'create',
+          ),
+          keys[0],
+        );
+        expect(
+          await restored.operationKey(
+            accountId: _accountA,
+            operation: 'grant:upload-1',
+          ),
+          keys[2],
+        );
+      },
+    );
+
+    test('sign-out clears an in-flight operation key', () async {
+      final pending = store.operationKey(
+        accountId: _accountA,
+        operation: 'create',
+      );
+      await store.clearAccount(_accountA);
+      final original = await pending;
+      expect(
+        await store.operationKey(accountId: _accountA, operation: 'create'),
+        isNot(original),
+      );
+    });
+
+    test(
       'returns one stable canonical key per account and operation',
       () async {
         final first = await store.operationKey(

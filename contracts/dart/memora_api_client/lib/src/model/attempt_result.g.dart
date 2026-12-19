@@ -242,6 +242,8 @@ class _$AttemptResult extends AttemptResult {
   @override
   final bool canComplete;
   @override
+  final Optional<String?> expectedAnswer;
+  @override
   final String? explanation;
   @override
   final bool explanationAvailable;
@@ -256,6 +258,8 @@ class _$AttemptResult extends AttemptResult {
   @override
   final AttemptResultOutcomeEnum outcome;
   @override
+  final Optional<int?> protectedCount;
+  @override
   final AttemptResultRepairActionEnum repairAction;
 
   factory _$AttemptResult([void Function(AttemptResultBuilder)? updates]) =>
@@ -264,6 +268,7 @@ class _$AttemptResult extends AttemptResult {
   _$AttemptResult._(
       {this.attemptId,
       required this.canComplete,
+      required this.expectedAnswer,
       this.explanation,
       required this.explanationAvailable,
       required this.feedback,
@@ -271,6 +276,7 @@ class _$AttemptResult extends AttemptResult {
       required this.influenceLimited,
       this.nextItemId,
       required this.outcome,
+      required this.protectedCount,
       required this.repairAction})
       : super._();
   @override
@@ -286,6 +292,7 @@ class _$AttemptResult extends AttemptResult {
     return other is AttemptResult &&
         attemptId == other.attemptId &&
         canComplete == other.canComplete &&
+        expectedAnswer == other.expectedAnswer &&
         explanation == other.explanation &&
         explanationAvailable == other.explanationAvailable &&
         feedback == other.feedback &&
@@ -293,6 +300,7 @@ class _$AttemptResult extends AttemptResult {
         influenceLimited == other.influenceLimited &&
         nextItemId == other.nextItemId &&
         outcome == other.outcome &&
+        protectedCount == other.protectedCount &&
         repairAction == other.repairAction;
   }
 
@@ -301,6 +309,7 @@ class _$AttemptResult extends AttemptResult {
     var _$hash = 0;
     _$hash = $jc(_$hash, attemptId.hashCode);
     _$hash = $jc(_$hash, canComplete.hashCode);
+    _$hash = $jc(_$hash, expectedAnswer.hashCode);
     _$hash = $jc(_$hash, explanation.hashCode);
     _$hash = $jc(_$hash, explanationAvailable.hashCode);
     _$hash = $jc(_$hash, feedback.hashCode);
@@ -308,6 +317,7 @@ class _$AttemptResult extends AttemptResult {
     _$hash = $jc(_$hash, influenceLimited.hashCode);
     _$hash = $jc(_$hash, nextItemId.hashCode);
     _$hash = $jc(_$hash, outcome.hashCode);
+    _$hash = $jc(_$hash, protectedCount.hashCode);
     _$hash = $jc(_$hash, repairAction.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
@@ -318,6 +328,7 @@ class _$AttemptResult extends AttemptResult {
     return (newBuiltValueToStringHelper(r'AttemptResult')
           ..add('attemptId', attemptId)
           ..add('canComplete', canComplete)
+          ..add('expectedAnswer', expectedAnswer)
           ..add('explanation', explanation)
           ..add('explanationAvailable', explanationAvailable)
           ..add('feedback', feedback)
@@ -325,6 +336,7 @@ class _$AttemptResult extends AttemptResult {
           ..add('influenceLimited', influenceLimited)
           ..add('nextItemId', nextItemId)
           ..add('outcome', outcome)
+          ..add('protectedCount', protectedCount)
           ..add('repairAction', repairAction))
         .toString();
   }
@@ -341,6 +353,11 @@ class AttemptResultBuilder
   bool? _canComplete;
   bool? get canComplete => _$this._canComplete;
   set canComplete(bool? canComplete) => _$this._canComplete = canComplete;
+
+  Optional<String?>? _expectedAnswer;
+  Optional<String?>? get expectedAnswer => _$this._expectedAnswer;
+  set expectedAnswer(Optional<String?>? expectedAnswer) =>
+      _$this._expectedAnswer = expectedAnswer;
 
   String? _explanation;
   String? get explanation => _$this._explanation;
@@ -373,6 +390,11 @@ class AttemptResultBuilder
   AttemptResultOutcomeEnum? get outcome => _$this._outcome;
   set outcome(AttemptResultOutcomeEnum? outcome) => _$this._outcome = outcome;
 
+  Optional<int?>? _protectedCount;
+  Optional<int?>? get protectedCount => _$this._protectedCount;
+  set protectedCount(Optional<int?>? protectedCount) =>
+      _$this._protectedCount = protectedCount;
+
   AttemptResultRepairActionEnum? _repairAction;
   AttemptResultRepairActionEnum? get repairAction => _$this._repairAction;
   set repairAction(AttemptResultRepairActionEnum? repairAction) =>
@@ -387,6 +409,7 @@ class AttemptResultBuilder
     if ($v != null) {
       _attemptId = $v.attemptId;
       _canComplete = $v.canComplete;
+      _expectedAnswer = $v.expectedAnswer;
       _explanation = $v.explanation;
       _explanationAvailable = $v.explanationAvailable;
       _feedback = $v.feedback;
@@ -394,6 +417,7 @@ class AttemptResultBuilder
       _influenceLimited = $v.influenceLimited;
       _nextItemId = $v.nextItemId;
       _outcome = $v.outcome;
+      _protectedCount = $v.protectedCount;
       _repairAction = $v.repairAction;
       _$v = null;
     }
@@ -419,6 +443,8 @@ class AttemptResultBuilder
           attemptId: attemptId,
           canComplete: BuiltValueNullFieldError.checkNotNull(
               canComplete, r'AttemptResult', 'canComplete'),
+          expectedAnswer: BuiltValueNullFieldError.checkNotNull(
+              expectedAnswer, r'AttemptResult', 'expectedAnswer'),
           explanation: explanation,
           explanationAvailable: BuiltValueNullFieldError.checkNotNull(
               explanationAvailable, r'AttemptResult', 'explanationAvailable'),
@@ -431,6 +457,8 @@ class AttemptResultBuilder
           nextItemId: nextItemId,
           outcome: BuiltValueNullFieldError.checkNotNull(
               outcome, r'AttemptResult', 'outcome'),
+          protectedCount: BuiltValueNullFieldError.checkNotNull(
+              protectedCount, r'AttemptResult', 'protectedCount'),
           repairAction: BuiltValueNullFieldError.checkNotNull(
               repairAction, r'AttemptResult', 'repairAction'),
         );

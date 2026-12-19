@@ -102,6 +102,59 @@ void main() {
   });
 
   test(
+    'a disconnected device retains accessibility and replays once on restart',
+    () async {
+      controller.bind(session);
+      await tick();
+      repository.saveFailure = const ProfileFailure(
+        'disconnected',
+        'Offline',
+        retryable: true,
+      );
+      await controller.saveAccessibility(reduced);
+      expect(controller.state.applied, reduced);
+      expect(
+        await ProfileCache(storage).readStartupAccessibility('test-account'),
+        reduced,
+      );
+      expect(await ProfileCache(storage).pending('other'), isNull);
+      controller.dispose();
+      repository.saveFailure = null;
+      controller = ProfileController(
+        repository,
+        ProfileCache(storage),
+        () async {},
+      );
+      controller.bind(session);
+      await tick();
+      expect(repository.keys, hasLength(2));
+      expect(repository.keys.toSet(), hasLength(1));
+      expect(
+        controller.state.confirmed?.preferences.fields.accessibility,
+        reduced,
+      );
+      expect(await ProfileCache(storage).pending('test-account'), isNull);
+    },
+  );
+
+  test('reverting an offline setting cancels the pending change', () async {
+    controller.bind(session);
+    await tick();
+    repository.saveFailure = const ProfileFailure(
+      'disconnected',
+      'Offline',
+      retryable: true,
+    );
+    await controller.saveAccessibility(reduced);
+    expect(controller.queuedAccessibility, reduced);
+    await controller.saveAccessibility(accessibilityFields);
+    expect(controller.queuedAccessibility, isNull);
+    expect(await ProfileCache(storage).pending('test-account'), isNull);
+    await controller.reload();
+    expect(repository.keys, hasLength(1));
+  });
+
+  test(
     'failed accessibility save rolls back and retry keeps its key',
     () async {
       controller.bind(session);
