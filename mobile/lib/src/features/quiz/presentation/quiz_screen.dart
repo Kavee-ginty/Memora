@@ -128,9 +128,9 @@ class _QuizScreenState extends State<QuizScreen> {
                       child: const LinearProgressIndicator(
                         value: 0.75,
                         minHeight: 6,
-                        backgroundColor: Color(0xFFD6E9FA),
+                        backgroundColor: MemoraColors.progressTrack,
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          Color(0xFF00C7FF),
+                          MemoraColors.actionText,
                         ),
                       ),
                     ),
@@ -338,7 +338,7 @@ class _QuizScreenState extends State<QuizScreen> {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: MemoraColors.brandPrimary,
+                                  color: MemoraColors.actionText,
                                   width: 2,
                                 ),
                               ),
@@ -346,7 +346,7 @@ class _QuizScreenState extends State<QuizScreen> {
                                 child: Icon(
                                   Icons.close_rounded,
                                   size: 14,
-                                  color: MemoraColors.brandPrimary,
+                                  color: MemoraColors.actionText,
                                 ),
                               ),
                             ),

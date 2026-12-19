@@ -94,7 +94,7 @@ class ProfileEntryScreen extends ConsumerWidget {
                             fontWeight: FontWeight.w700,
                             color: contrast
                                 ? Colors.black
-                                : const Color(0xFF0072B2),
+                                : MemoraColors.actionText,
                           ),
                         ),
                       ),
@@ -114,7 +114,7 @@ class ProfileEntryScreen extends ConsumerWidget {
                                 fontWeight: FontWeight.w600,
                                 color: contrast
                                     ? Colors.black
-                                    : const Color(0xFF0072B2),
+                                    : MemoraColors.actionText,
                               ),
                             ),
                         ],
@@ -157,7 +157,7 @@ class ProfileEntryScreen extends ConsumerWidget {
                 children: <Widget>[
                   Icon(
                     Icons.shield_outlined,
-                    color: contrast ? Colors.black : MemoraColors.brandBlue,
+                    color: contrast ? Colors.black : MemoraColors.actionText,
                     size: 24,
                   ),
                   const SizedBox(width: MemoraSpacing.space12),

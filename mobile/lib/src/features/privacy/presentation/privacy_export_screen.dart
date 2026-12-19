@@ -434,7 +434,7 @@ class _PrivacyBullet extends StatelessWidget {
             child: Icon(
               Icons.check_circle_outline,
               size: 18,
-              color: MemoraColors.brandBlue,
+              color: MemoraColors.actionText,
             ),
           ),
           const SizedBox(width: MemoraSpacing.space8),

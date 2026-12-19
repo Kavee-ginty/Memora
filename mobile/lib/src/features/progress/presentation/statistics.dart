@@ -94,9 +94,12 @@ class _Week extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Weekly learning',
-                        style: MemoraTypography.bodyStrong,
+                      Semantics(
+                        header: true,
+                        child: const Text(
+                          'Weekly learning',
+                          style: MemoraTypography.bodyStrong,
+                        ),
                       ),
                       Text(
                         '${week.xpEarned} XP',
@@ -136,9 +139,12 @@ class _Week extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Statistics',
-                              style: MemoraTypography.cardTitle,
+                            Semantics(
+                              header: true,
+                              child: const Text(
+                                'Statistics',
+                                style: MemoraTypography.cardTitle,
+                              ),
                             ),
                             const SizedBox(height: 8),
                             Text(
@@ -158,9 +164,12 @@ class _Week extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 18),
-                const Text(
-                  'Subject progress',
-                  style: MemoraTypography.sectionTitle,
+                Semantics(
+                  header: true,
+                  child: const Text(
+                    'Subject progress',
+                    style: MemoraTypography.sectionTitle,
+                  ),
                 ),
               ],
             );

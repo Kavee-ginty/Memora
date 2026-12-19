@@ -16,7 +16,7 @@ void main() {
       localStorage = AppLocalStorage(keyStore);
     });
 
-    Widget createTestWidget({int step = 1}) {
+    Widget createTestWidget({int step = 1, double textScaleFactor = 1.0}) {
       final router = GoRouter(
         initialLocation: '/onboarding/$step',
         routes: [
@@ -45,7 +45,14 @@ void main() {
           secureKeyStoreProvider.overrideWithValue(keyStore),
           appLocalStorageProvider.overrideWithValue(localStorage),
         ],
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScaleFactor)),
+            child: child!,
+          ),
+        ),
       );
     }
 
@@ -150,6 +157,61 @@ void main() {
         expect(find.text('Sign In Screen'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'Step 1 curve labels do not overlap at 320 px and 200% text scale',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        await tester.pumpWidget(
+          createTestWidget(step: 1, textScaleFactor: 2.0),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final learnRect = tester.getRect(find.text('Learn'));
+        final timeRect = tester.getRect(find.text('Time passes →'));
+        expect(
+          learnRect.overlaps(timeRect),
+          isFalse,
+          reason: 'The curve axis labels must not overlap at 200% text scale.',
+        );
+      },
+    );
+
+    testWidgets('Advancing to the next step resets the scroll position', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(createTestWidget(step: 1, textScaleFactor: 2.0));
+      await tester.pumpAndSettle();
+
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -300),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels,
+        greaterThan(0),
+      );
+
+      await tester.ensureVisible(find.text('Next'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 of 3'), findsOneWidget);
+      expect(
+        tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels,
+        0,
+      );
+    });
 
     testWidgets(
       'Tapping Create account on Step 3 saves completion flag and routes',

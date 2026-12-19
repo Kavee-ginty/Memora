@@ -340,7 +340,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                         style: TextStyle(
                           fontFamily: 'Exo',
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF0072B2),
+                          color: MemoraColors.actionText,
                         ),
                       ),
                     ),
@@ -405,7 +405,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                           padding: const EdgeInsets.symmetric(
                             horizontal: MemoraSpacing.space4,
                           ),
-                          foregroundColor: const Color(0xFF0072B2),
+                          foregroundColor: MemoraColors.actionText,
                           textStyle: const TextStyle(
                             fontFamily: 'Exo',
                             fontWeight: FontWeight.w700,

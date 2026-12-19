@@ -316,7 +316,10 @@ class _VerifyConceptsBodyState extends State<_VerifyConceptsBody> {
               ],
               if (_state.isRefreshing) ...<Widget>[
                 const SizedBox(height: MemoraSpacing.space12),
-                const LinearProgressIndicator(color: MemoraColors.brandBlue),
+                const LinearProgressIndicator(
+                  color: MemoraColors.actionText,
+                  backgroundColor: MemoraColors.progressTrack,
+                ),
               ],
               if (review.isNotEmpty) ...<Widget>[
                 const SizedBox(height: MemoraSpacing.space24),

@@ -107,9 +107,9 @@ class _MemoraTextFieldState extends State<MemoraTextField> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        // Persistent label above the field
-        Semantics(
-          label: widget.label,
+        // Persistent label above the field (linked directly to the input's
+        // semantics below to avoid duplicate screen-reader stops).
+        ExcludeSemantics(
           child: Text(
             widget.label,
             style: MemoraTypography.bodyStrong.copyWith(
@@ -136,7 +136,7 @@ class _MemoraTextFieldState extends State<MemoraTextField> {
                         ? MemoraColors.focus
                         : highContrast
                         ? Colors.black
-                        : MemoraColors.borderDefault),
+                        : MemoraColors.controlBorder),
               width: hasError || _isFocused ? 2.0 : 1.0,
             ),
           ),
@@ -146,8 +146,10 @@ class _MemoraTextFieldState extends State<MemoraTextField> {
                 Padding(
                   padding: const EdgeInsets.only(left: MemoraSpacing.space16),
                   child: IconTheme(
-                    data: const IconThemeData(
-                      color: MemoraColors.brandBlue,
+                    data: IconThemeData(
+                      color: highContrast
+                          ? Colors.black
+                          : MemoraColors.actionText,
                       size: 20,
                     ),
                     child: widget.prefixIcon!,
@@ -155,32 +157,35 @@ class _MemoraTextFieldState extends State<MemoraTextField> {
                 ),
               ],
               Expanded(
-                child: TextFormField(
-                  controller: widget.controller,
-                  initialValue: widget.initialValue,
-                  focusNode: _focusNode,
-                  keyboardType: widget.keyboardType,
-                  textInputAction: widget.textInputAction,
-                  obscureText: widget.obscureText,
-                  enabled: widget.enabled,
-                  readOnly: widget.readOnly,
-                  autofocus: widget.autofocus,
-                  maxLines: widget.maxLines,
-                  onChanged: widget.onChanged,
-                  onFieldSubmitted: widget.onSubmitted,
-                  validator: widget.validator,
-                  style: MemoraTypography.body.copyWith(color: foreground),
-                  decoration: InputDecoration(
-                    hintText: widget.hintText,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    errorBorder: InputBorder.none,
-                    focusedErrorBorder: InputBorder.none,
-                    filled: false,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: MemoraSpacing.space16,
-                      vertical: MemoraSpacing.space12,
+                child: Semantics(
+                  label: widget.label,
+                  child: TextFormField(
+                    controller: widget.controller,
+                    initialValue: widget.initialValue,
+                    focusNode: _focusNode,
+                    keyboardType: widget.keyboardType,
+                    textInputAction: widget.textInputAction,
+                    obscureText: widget.obscureText,
+                    enabled: widget.enabled,
+                    readOnly: widget.readOnly,
+                    autofocus: widget.autofocus,
+                    maxLines: widget.maxLines,
+                    onChanged: widget.onChanged,
+                    onFieldSubmitted: widget.onSubmitted,
+                    validator: widget.validator,
+                    style: MemoraTypography.body.copyWith(color: foreground),
+                    decoration: InputDecoration(
+                      hintText: widget.hintText,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      focusedErrorBorder: InputBorder.none,
+                      filled: false,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: MemoraSpacing.space16,
+                        vertical: MemoraSpacing.space12,
+                      ),
                     ),
                   ),
                 ),

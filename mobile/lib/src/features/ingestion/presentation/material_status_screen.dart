@@ -316,7 +316,7 @@ class _MaterialStatusBodyState extends State<_MaterialStatusBody> {
                   size: 28,
                   color: isProblem
                       ? MemoraColors.feedbackCritical
-                      : MemoraColors.brandBlue,
+                      : MemoraColors.actionText,
                 ),
               ),
               const SizedBox(width: MemoraSpacing.space12),
@@ -337,8 +337,8 @@ class _MaterialStatusBodyState extends State<_MaterialStatusBody> {
             LinearProgressIndicator(
               minHeight: 6,
               borderRadius: MemoraRadii.pill,
-              color: MemoraColors.brandBlue,
-              backgroundColor: MemoraColors.surfaceOcean,
+              color: MemoraColors.actionText,
+              backgroundColor: MemoraColors.progressTrack,
               semanticsLabel: snapshot.state == LearningUpdateState.uploading
                   ? 'Receiving material'
                   : 'Extracting concepts',
@@ -366,7 +366,7 @@ class _MaterialStatusBodyState extends State<_MaterialStatusBody> {
               upload.declaredMediaType == 'application/pdf'
                   ? Icons.picture_as_pdf_outlined
                   : Icons.image_outlined,
-              color: MemoraColors.brandBlue,
+              color: MemoraColors.actionText,
             ),
           ),
           const SizedBox(width: MemoraSpacing.space12),
