@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import re
 import time
 import urllib.error
@@ -221,6 +222,54 @@ class DeterministicExtractionProvider:
         return candidates
 
 
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return fields
+
+
+def _finite_number(raw: str) -> float:
+    number = float(raw)
+    if not math.isfinite(number):
+        raise ValueError("Non-finite JSON number")
+    return number
+
+
+def _decode_json(raw: str) -> Any:
+    return json.loads(
+        raw,
+        object_pairs_hook=_unique_fields,
+        parse_constant=_finite_number,
+        parse_float=_finite_number,
+    )
+
+
+def _completion_content(response: Any) -> Any:
+    """Accept one text completion. Never interpret tool output as evidence."""
+    if not isinstance(response, dict) or response.get("error") is not None:
+        raise ValueError("Invalid response")
+    choices = response.get("choices")
+    if not isinstance(choices, list) or len(choices) != 1:
+        raise ValueError("Expected one completion")
+    choice = choices[0]
+    if (
+        not isinstance(choice, dict)
+        or choice.get("finish_reason", "stop") != "stop"
+        or choice.get("error") is not None
+    ):
+        raise ValueError("Incomplete completion")
+    message = choice.get("message")
+    if (
+        not isinstance(message, dict)
+        or message.get("role", "assistant") != "assistant"
+        or any(message.get(key) for key in ("tool_calls", "function_call", "refusal"))
+        or not isinstance(message.get("content"), str)
+    ):
+        raise ValueError("Expected assistant text")
+    return _decode_json(message["content"])
+
+
 class OpenRouterExtractionProvider:
     """Bounded OpenRouter chat-completions adapter with structured output."""
 
@@ -355,17 +404,8 @@ class OpenRouterExtractionProvider:
                 self.api_key,
                 self.timeout_seconds,
             )
-            raw = response["choices"][0]["message"]["content"]
-            parsed = json.loads(raw)
-        except (
-            KeyError,
-            IndexError,
-            TypeError,
-            json.JSONDecodeError,
-            TimeoutError,
-            OSError,
-            ExtractionUnavailable,
-        ) as exc:
+            parsed = _completion_content(response)
+        except (ValueError, TypeError, RecursionError, OSError, ExtractionUnavailable):
             breaker.record_failure()
             record_ai_event(
                 task="extraction",
@@ -376,7 +416,7 @@ class OpenRouterExtractionProvider:
             )
             raise ExtractionUnavailable(
                 "The extraction provider returned an invalid result."
-            ) from exc
+            ) from None
 
         breaker.record_success()
         usage = response.get("usage") if isinstance(response, dict) else None
@@ -490,7 +530,7 @@ def _post_json(
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
-            return json.loads(response.read().decode())
+            return _decode_json(response.read().decode())
     except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
         raise ExtractionUnavailable("The extraction provider is unavailable.") from exc
 
