@@ -175,3 +175,70 @@ Local commands passed for this changeset.
 - From `infra/observability`, `promtool check config prometheus.yml` and
   `promtool test rules alerts.test.yml` using Prometheus v3.5.0.
 - On a disposable pgvector PostgreSQL 16 container, `python -m alembic upgrade head` passed. From `backend`, `python -m pytest tests/test_migrations.py` passed all 15 tests, and `python -m pytest tests --ignore=tests/test_migrations.py` passed 841 with seven skips for absent Physics PDFs. The container was removed.
+
+## 8. T23 approval and T29 staging handoff
+
+The repository environment matrix distinguishes local, shared development,
+staging and production. GitHub listed the `copilot` and `development`
+environments and returned zero deployment records for `staging`. The
+maintainer confirmed that staging has not been set up. The documented shared
+development deployment runs the API
+only and is not the staging target. No staging, development or production
+services were modified or exercised in this check.
+
+### T29 staging verification
+
+T29 owns deployment of the signed staging build, migration and seed checks,
+smoke and regression tests, UAT, and release approval evidence. For the
+controls introduced by T23, record the following against the staging build
+and environment once they exist.
+
+| Check | Evidence to record during T29 |
+| --- | --- |
+| Scanner | Scanner version and signature database timestamp, confirmation that signature updates are working, and outcomes for a harmless clean and detector-positive upload via the guarded ingestion path. |
+| Monitoring | Staging release ID, API and worker scrape health, populated dashboard and a scrubbed correlation trace received by the configured collector. |
+| Alerts | Received firing and resolution timestamps from the designated staging test receiver. Verify a single controlled event and keep customer-facing paging outside the test. |
+| Quotas | Confirm expected 429 and Retry-After behavior through staging ingress, identify tested replica topology and record whether one validated-principal limit must span client IPs or ingress nodes. |
+
+The task table places T29 after T28, which depends on T23 and T26. T28 owns
+the production-like load, security and failure testing. T23 §5.3 requires
+working controls, operational evidence and reviewed runbooks for approval.
+The rehearsal below supports that review. The checks against the eventual
+staging deployment belong to T29.
+
+### Remaining T23 approval and closeout
+
+1. Once publication is authorized, include the first-incident fix and this
+   evidence on PR #72. The published head is `a3c1013` with nine green checks.
+   The alert fix at `24166fd` and this evidence update are local.
+2. Obtain green required CI on the revised PR and link that run and the
+   evidence in the PR description.
+3. Request re-review from Kavee-ginty for the three first-incident alerts.
+   Record the named runbook and security review and resolve any high or
+   critical findings. Confirm the acceptable quota scope for the intended
+   topology during review. The verified topology shares IP and operation
+   quotas through one ingress. Principal quotas remain per API process.
+4. After approval and an authorized merge into `develop`, record the merge
+   commit in the task table, mark T23 Done and recalculate T28 readiness
+   against T23 and T26.
+
+### Local rollout rehearsal on 19 December 2026
+
+Built backend commit `24166fd` and reran the checks in isolated Docker
+network namespaces. Only synthetic events and fixtures were used.
+
+| Control | Result |
+| --- | --- |
+| ClamAV and upload screening | ClamAV 1.5.5 reported signature database 28210 dated 13 December 2026 at 06:26:32 UTC. The packaged test database was used offline. A clean PNG passed and the otherwise equivalent PNG with the harmless test signature was rejected with 422 and `MemoraSynthetic.UNOFFICIAL FOUND`. Signature-update health and freshness in staging remain unverified. |
+| Monitoring | Prometheus v3.5.0 scraped the backend exporter and reported no alerts while idle. Earlier Grafana panel, API and worker scrape, and Jaeger traces are in §§5–6. This rehearsal exercised Prometheus and the receiver pipeline rather than recapturing the dashboard. |
+| Alert receiver | Alertmanager v0.28.1 sent one firing and one resolved notification per rule to the designated local webhook. The test emitted one synthetic event per rule at 09:41:39 UTC. It reset the exporter state at 09:42:56 UTC to simulate an idle restart. Natural expiration and idle restart are also covered by the rule fixtures in §7. |
+| Shared rate limits | The two-replica Nginx check returned eight 401s then 429 for the privacy burst. The profile burst returned 82 401s and 14 429s. Each replica served 45 admitted requests across the bursts. The test checked the retry header, safe response envelope, and one shared IP allowance despite changing client-supplied forwarding headers. |
+
+| Local alert | Fired UTC | Resolved UTC |
+| --- | --- | --- |
+| `MemoraCircuitBreakerTripped` | 09:42:46 | 09:43:06 |
+| `MemoraAiDailyBudgetExhausted` | 09:42:46 | 09:43:06 |
+| `MemoraWorkerDeadLetteredJobs` | 09:42:53 | 09:43:08 |
+
+The temporary containers, isolated network, and scanner socket volume were
+removed. The rehearsal did not contact staging.
