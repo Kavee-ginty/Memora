@@ -299,3 +299,14 @@ def test_telemetry_signals_cover_all_six_domains_and_strip_prohibited_attributes
         "select",
         "background_jobs",
     )
+
+
+def test_worker_histogram_observes_both_sides_of_alert_threshold():
+    from memora.core.telemetry import TelemetryRegistry
+
+    registry = TelemetryRegistry()
+    for age in (90000, 160000):
+        registry.observe_histogram("memora_worker_job_queue_age_ms", {}, age)
+    output = registry.render_prometheus_text()
+    assert 'le="120000.0"} 1' in output
+    assert 'le="180000.0"} 2' in output

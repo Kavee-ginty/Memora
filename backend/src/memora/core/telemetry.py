@@ -158,6 +158,13 @@ class TelemetryRegistry:
         5000.0,
     )
 
+    def bounds(self, name: str) -> tuple[float, ...]:
+        if name == "memora_worker_job_queue_age_ms":
+            return (1000.0, 5000.0, 30000.0, 60000.0, 120000.0, 180000.0, 300000.0, 900000.0)
+        if name == "memora_worker_job_attempts":
+            return (1.0, 2.0, 3.0, 5.0, 10.0)
+        return self._LATENCY_BUCKETS_MS
+
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._counters: dict[tuple[str, tuple[tuple[str, str], ...]], float] = defaultdict(float)
@@ -186,14 +193,14 @@ class TelemetryRegistry:
             bucket_data = self._histograms.get(key)
             if bucket_data is None:
                 bucket_data = {
-                    "buckets": {b: 0 for b in self._LATENCY_BUCKETS_MS},
+                    "buckets": {b: 0 for b in self.bounds(name)},
                     "count": 0,
                     "sum": 0.0,
                 }
                 self._histograms[key] = bucket_data
             bucket_data["count"] += 1
             bucket_data["sum"] += max(0.0, float(value))
-            for bound in self._LATENCY_BUCKETS_MS:
+            for bound in self.bounds(name):
                 if value <= bound:
                     bucket_data["buckets"][bound] += 1
 
@@ -245,7 +252,7 @@ class TelemetryRegistry:
                     lines.append(f"# TYPE {name} histogram")
                     seen_types.add(name)
                 base_labels = dict(labels)
-                for bound in self._LATENCY_BUCKETS_MS:
+                for bound in self.bounds(name):
                     bucket_labels = tuple(sorted({**base_labels, "le": str(bound)}.items()))
                     count_val = data["buckets"][bound]
                     lines.append(f"{name}_bucket{_format_prom_labels(bucket_labels)} {count_val}")
@@ -289,8 +296,10 @@ def record_api_request(
         "method": sanitize_label_value(method.upper()),
         "status": str(status_code),
         "status_class": f"{status_code // 100}xx",
-        "app_version": sanitize_label_value(app_version, default="unspecified", max_len=32),
-        "platform": sanitize_label_value(platform, default="unspecified", max_len=16),
+        "app_version": app_version
+        if re.fullmatch(r"\d{1,2}\.\d{1,2}\.\d{1,3}", app_version or "")
+        else "unspecified",
+        "platform": platform if platform in {"android", "ios", "web"} else "unspecified",
     }
     REGISTRY.inc_counter("memora_api_requests_total", labels)
     REGISTRY.observe_histogram(
