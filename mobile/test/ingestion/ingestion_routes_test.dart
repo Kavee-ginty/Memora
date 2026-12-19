@@ -25,7 +25,7 @@ const String _otherSubjectId = '22222222-2222-4222-8222-222222222222';
 const String _updateId = '33333333-3333-4333-8333-333333333333';
 const String _otherUpdateId = '44444444-4444-4444-8444-444444444444';
 
-BootstrapData _bootstrap() {
+BootstrapData _bootstrap({bool allowed = true}) {
   return BootstrapData(
     accountStatus: AccountStatusDomain.active,
     profileSummary: const ProfileSummaryDomain(
@@ -43,7 +43,7 @@ BootstrapData _bootstrap() {
         curriculumVersionId: 'cur_1',
       ),
     ],
-    capabilities: const CapabilityFlagsDomain(),
+    capabilities: CapabilityFlagsDomain(canAddLearningMaterial: allowed),
     serverTime: DateTime.utc(2026, 11, 1),
   );
 }
@@ -269,7 +269,7 @@ void main() {
       mockIngestion = MockIngestionRepository(autoAdvanceProcessing: false);
     });
 
-    Widget createTestApp() {
+    Widget createTestApp({bool allowed = true}) {
       keyStore.write('memora_onboarding_completed', 'true');
       return ProviderScope(
         overrides: [
@@ -292,7 +292,7 @@ void main() {
                   accessToken: 'token',
                   userId: 'usr_1',
                 ),
-                bootstrapData: _bootstrap(),
+                bootstrapData: _bootstrap(allowed: allowed),
               ),
             ),
           ),
@@ -321,6 +321,17 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
     }
+
+    testWidgets('material requires separate consent before opening editor', (
+      tester,
+    ) async {
+      await tester.pumpWidget(createTestApp(allowed: false));
+      await tester.pumpAndSettle();
+      await goTo(tester, AppRoutes.addMaterialPath(_subjectId));
+      expect(mockConsent.fetchCallCount, 1);
+      expect(find.text('Add learning material'), findsNothing);
+      expect(mockConsent.acceptCalls, isEmpty);
+    });
 
     testWidgets(
       'the owned add-material route renders the screen and bottom nav',

@@ -19,6 +19,8 @@ from sqlalchemy import Connection, Engine, text
 
 from memora.api.errors import ApiError
 from memora.core.config import Settings
+from memora.core.logging import correlation_id, log_context
+from memora.core.telemetry import record_job_event, telemetry_span
 from memora.modules.ingestion.constants import (
     CANDIDATE_SCHEMA_VERSION,
     FAILURE_CODES,
@@ -72,21 +74,37 @@ class IngestionWorker:
         job = self._claim_job()
         if job is None:
             return False
-        try:
-            if job["job_type"] == JOB_EXTRACT:
-                self._handle_extract(job)
-                return True
-            if job["job_type"] == JOB_DELETE_UPLOAD:
-                self._handle_delete(job)
-                return True
-            if job["job_type"] == JOB_RECONCILE:
-                self._handle_reconcile(job)
-                return True
-            self._retry_or_fail(job, "unsupported_job_type")
-        except Exception:
-            logger.exception("ingestion job failed safely", extra={"job_id": str(job["id"])})
-            self._retry_or_fail(job, "internal_error")
-        return True
+        job_type = str(job["job_type"])
+        attempt = int(job["attempt_count"])
+        with (
+            log_context(
+                job_id=str(job["id"]),
+                job_type=job_type,
+                correlation_id=correlation_id(job.get("payload") or {}),
+            ),
+            telemetry_span("worker.ingestion_job", job_type=job_type, attempt=attempt),
+        ):
+            record_job_event(
+                job_type=job_type,
+                state="leased",
+                attempt=attempt,
+                queue_age_seconds=float(job["queue_age_seconds"]),
+            )
+            try:
+                if job_type == JOB_EXTRACT:
+                    self._handle_extract(job)
+                    return True
+                if job_type == JOB_DELETE_UPLOAD:
+                    self._handle_delete(job)
+                    return True
+                if job_type == JOB_RECONCILE:
+                    self._handle_reconcile(job)
+                    return True
+                self._retry_or_fail(job, "unsupported_job_type")
+            except Exception:
+                logger.exception("ingestion job failed safely", extra={"job_id": str(job["id"])})
+                self._retry_or_fail(job, "internal_error")
+            return True
 
     def run_forever(self, *, poll_seconds: float = 2.0) -> None:
         logger.info("ingestion worker started", extra={"worker_id": self.worker_id})
@@ -121,7 +139,9 @@ class IngestionWorker:
                         WHERE background_jobs.id = next_job.id
                         RETURNING background_jobs.id, job_type, owner_user_id,
                                   resource_type, resource_id, attempt_count,
-                                  max_attempts, payload
+                                  max_attempts, payload,
+                                  GREATEST(0, EXTRACT(EPOCH FROM now() - available_at))
+                                      AS queue_age_seconds
                         """),
                     {
                         "owner": self.worker_id,
@@ -232,6 +252,7 @@ class IngestionWorker:
                     return [], "payload_too_large"
                 file_bytes = self.storage.get_object(upload["object_key"])
                 validate_upload_bytes(
+                    require_screening=self.settings.environment in {"staging", "production"},
                     payload=file_bytes,
                     declared_name=upload["declared_name"],
                     declared_media_type=upload["declared_media_type"],
@@ -241,7 +262,7 @@ class IngestionWorker:
             except StorageUnavailable:
                 return [], "source_unavailable"
             except ApiError as exc:
-                return [], exc.code
+                return [], "source_unavailable" if exc.retryable else exc.code
             sources.append((upload, file_bytes))
         try:
             candidates = self._extract_from_sources(context, sources, manual_text)
@@ -439,11 +460,12 @@ class IngestionWorker:
                     ) VALUES (
                         :event_key, 'learning_update', CAST(:update_id AS uuid),
                         'ingestion.verification_required', 1,
-                        CAST(:payload AS jsonb), gen_random_uuid(), 'pending'
+                        CAST(:payload AS jsonb), CAST(:correlation AS uuid), 'pending'
                     )
                     """
                 ),
                 {
+                    "correlation": correlation_id(),
                     # Attempt-scoped: a re-extraction round legitimately
                     # re-emits for the same update; the notification worker's
                     # per-resource dispatch dedupe keeps pushes consume-once.
@@ -585,6 +607,12 @@ class IngestionWorker:
         safe_code = failure_code if failure_code in FAILURE_CODES else "extraction_failed"
         attempt = int(job["attempt_count"])
         if attempt < int(job["max_attempts"]):
+            record_job_event(
+                job_type=str(job["job_type"]),
+                state="retry_wait",
+                attempt=attempt,
+                terminal_reason=safe_code,
+            )
             delay = JOB_BACKOFF_SECONDS[min(attempt - 1, len(JOB_BACKOFF_SECONDS) - 1)]
             with self.engine.begin() as connection:
                 self._scope(connection, job["owner_user_id"])
@@ -600,6 +628,12 @@ class IngestionWorker:
                     {"code": safe_code, "delay": delay, "id": job["id"], "owner": self.worker_id},
                 )
             return
+        record_job_event(
+            job_type=str(job["job_type"]),
+            state="dead_lettered",
+            attempt=attempt,
+            terminal_reason=safe_code,
+        )
         with self.engine.begin() as connection:
             self._scope(connection, job["owner_user_id"])
             connection.execute(
@@ -620,6 +654,12 @@ class IngestionWorker:
         status_value: str,
         failure_code: str | None,
     ) -> None:
+        record_job_event(
+            job_type=str(job["job_type"]),
+            state=status_value,
+            attempt=int(job["attempt_count"]),
+            terminal_reason=failure_code,
+        )
         connection.execute(
             text("""
                 UPDATE background_jobs

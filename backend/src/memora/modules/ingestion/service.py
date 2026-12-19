@@ -321,6 +321,7 @@ class IngestionService:
             ) from exc
         try:
             evidence = validate_upload_bytes(
+                require_screening=self.settings.environment in {"staging", "production"},
                 payload=payload,
                 declared_name=upload["declared_name"],
                 declared_media_type=upload["declared_media_type"],
@@ -328,7 +329,10 @@ class IngestionService:
                 expected_sha256=body.content_sha256,
             )
         except ApiError as exc:
-            self.repository.reject_upload(auth.context, update_id, upload_id, failure_code=exc.code)
+            if not exc.retryable:
+                self.repository.reject_upload(
+                    auth.context, update_id, upload_id, failure_code=exc.code
+                )
             raise
         record = self.repository.finalize_upload(
             auth.context,

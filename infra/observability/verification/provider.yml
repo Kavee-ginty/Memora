@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: Memora
+    type: file
+    options:
+      path: /dashboards

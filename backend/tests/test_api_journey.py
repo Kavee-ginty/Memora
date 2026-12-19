@@ -1,4 +1,4 @@
-"""T25 provider contract through FastAPI and a disposable PostgreSQL database."""
+"""T25 provider contract and T26A replay reconciliation with FastAPI and PostgreSQL."""
 
 import hashlib
 import json
@@ -15,6 +15,7 @@ from jsonschema import Draft202012Validator
 from pydantic import SecretStr
 from sqlalchemy import Engine, text
 
+from journey_events import reconcile
 from memora.api.security import AuthenticatedRequest, get_authenticated_request
 from memora.core.config import Settings, get_settings
 from memora.main import create_app
@@ -37,11 +38,11 @@ SPEC = json.loads(
 
 
 class Student:
-    def __init__(self, client: TestClient):
+    def __init__(self, client: TestClient, identity: AuthenticatedRequest | None = None):
         self.operations: set[str] = set()
         self.client = client
         now = datetime.now(UTC)
-        self.identity = AuthenticatedRequest(
+        self.identity = identity or AuthenticatedRequest(
             replace(auth(str(uuid4())), authenticated_at=now, expires_at=now + timedelta(hours=1)),
             SecretStr("synthetic"),
         )
@@ -231,7 +232,7 @@ def test_learning_journey(
             student.call(
                 "POST", path + "/verification-decisions", decisions, update_id=uid, expect=status
             )
-        owner.call("POST", path + "/commit", update_id=uid)
+        commit = owner.call("POST", path + "/commit", update_id=uid)
         assert owner.call("GET", path, update_id=uid)["status"] == "committed"
         assert worker.run_once()
         concept, _ = prepare_due_work(database, UUID(owner.id))
@@ -272,7 +273,13 @@ def test_learning_journey(
         ]:
             other.call(method, item_path + suffix, payload, expect=404, **ids)
         attempt = owner.call("POST", item_path + "/attempts", answer, **ids)
-        replay = owner.call("POST", item_path + "/attempts", answer, **ids)
+        # Recover a lost response through a new application instance and session bootstrap.
+        restarted = create_app()
+        restarted.dependency_overrides[get_settings] = lambda: settings
+        with TestClient(restarted) as fresh_client:
+            resumed = Student(fresh_client, owner.identity)
+            assert resumed.id == owner.id
+            replay = resumed.call("POST", item_path + "/attempts", answer, **ids)
         assert replay["attempt_id"] == attempt["attempt_id"]
         changed = {**answer, "response": dict(type="single_choice", option_keys=["a"])}
         assert (
@@ -289,6 +296,22 @@ def test_learning_journey(
             enqueue_engagement_backlog(conn, now=datetime.now(UTC))
         run_jobs(database, JOB_TYPE_MEMORY_PROCESS_EVENT)
         run_jobs(database, ENGAGEMENT_JOB_TYPE)
+        # This question maps to one concept. Follow the original operation through
+        # the durable worker boundary to its scheduling decision.
+        with database.connect() as conn:
+            rows = conn.execute(
+                text("""
+                    SELECT a.id, d.concept_id
+                    FROM attempts a
+                    JOIN outbox_events o ON o.aggregate_id=a.id
+                        AND o.event_type='mission.attempt_graded'
+                    JOIN memory_events e ON e.source_id=a.id AND e.user_id=a.user_id
+                    JOIN memory_decisions d ON d.trigger_event_id=e.id AND d.user_id=e.user_id
+                    WHERE a.client_operation_id=:operation AND a.user_id=:owner
+                """),
+                {"operation": answer["client_operation_id"], "owner": owner.id},
+            ).all()
+            assert rows == [(UUID(attempt["attempt_id"]), concept)]
         with database.connect() as conn:
             assert (
                 conn.scalar(
@@ -335,6 +358,22 @@ def test_learning_journey(
             "POST", "/learning-updates", {**body, "client_operation_id": str(uuid4())}
         )
         check_page(owner, other, "/learning-updates", second["id"], uid)
+        events = [
+            f"v1 {name} " + hashlib.sha256(f"v1/{name}/{resource}".encode()).hexdigest()
+            for name, resource in [
+                ("material_submitted", uid),
+                ("material_submitted", second["id"]),
+                ("path_committed", commit["knowledge_commit_id"]),
+                ("mission_started", mid),
+                ("answer_acknowledged", attempt["attempt_id"]),
+                ("mission_completed", mid),
+                ("report_submitted", report["id"]),
+            ]
+        ]
+        assert reconcile(database, UUID(owner.id), events)["answer_acknowledged"] == 1
+        for invalid in (events[:-1], events + events[:1]):
+            with pytest.raises(ValueError, match="Event mismatch"):
+                reconcile(database, UUID(owner.id), invalid)
         another = owner.call(
             "POST", report_path, {"report_type": "accessibility"}, question_version_id=version
         )
@@ -407,6 +446,20 @@ def test_learning_journey(
             if "operationId" in operation
         }
         assert owner.operations | other.operations == private
+
+        # This synthetic archive otherwise remains eligible for the next
+        # test's global expiry sweep. Clean only the journey's own request.
+        from memora.modules.privacy.storage import delete_export_archive, export_archive_exists
+
+        export_id = UUID(request["id"])
+        delete_export_archive(export_id)
+        assert not export_archive_exists(export_id)
+        with database.begin() as conn:
+            conn.execute(text("SET LOCAL ROLE memora_worker"))
+            conn.execute(
+                text("SELECT memora_mark_export_archives_deleted(ARRAY[:id]::uuid[], now())"),
+                {"id": export_id},
+            )
 
 
 def run_jobs(engine: Engine, kind: str) -> None:

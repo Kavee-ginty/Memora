@@ -22,7 +22,7 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 ## 2 Board rules
 
 - Status values are **Blocked**, **Ready**, **In Progress**, **Review**, **Done** and **Cancelled**.
-- Only `T01` is initially Ready. A task becomes Ready only after every dependency is Done.
+- T26 has two internal gates. Apply the dependency rule separately to each phase. Only `T01` is initially Ready. A task becomes Ready only after every dependency is Done.
 - Replace the Owner dash when claiming a task. One task has one accountable owner even when several developers pair on it.
 - Use the listed branch. One task should normally produce one pull request.
 - A pull request must list the task ID, relevant specification sections, tests run and any approved deviation.
@@ -55,19 +55,19 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T20 | Privacy export and deletion backend | **Done** | Dima | 5 | T06, T04 | `task/T20-privacy-backend` | Backend privacy |
 | T21 | Privacy mobile experience | **Done** | Neleesha Peiris | 3 | T07, T20 | `task/T21-privacy-mobile` | Mobile feature |
 | T22 | Offline sync and idempotency hardening | **Done** | Ginodh | 6 | T09, T13, T07 | `task/T22-offline-idempotency` | Cross-platform |
-| T23 | Observability and security hardening | **In Progress** | Dima | 5 | T02, T09, T13, T17, T20 | `task/T23-security-observability` | Platform |
+| T23 | Observability and security hardening | **Done** | Dima | 5 | T02, T09, T13, T17, T20 | `task/T23-security-observability` | Platform |
 | T24 | Verified Physics pilot content | **Done** | Neleesha | 6 | T08, T12 | `task/T24-physics-content` | Academic content |
 | T25 | API contract and authorization tests | **Done** | Ginodh | 5 | T09, T13, T15, T17, T20 | `task/T25-api-auth-tests` | QA and backend |
-| T26 | Cross-feature end-to-end integration | Blocked | - | 6 | T10, T14, T16, T18, T19, T21, T22, T25, T42 | `task/T26-e2e-integration` | Integration |
+| T26 | Cross-feature end-to-end integration | **In Progress** | Ginodh | 6 | T10, T14, T16, T18, T19, T21, T22, T25 (start T26A). T26A and T42 (start T26B) | `task/T26-e2e-integration` | Integration |
 | T27 | Accessibility and visual QA | **In Progress** | Neleesha Peiris | 5 | T10, T14, T16, T18, T19, T21 | `task/T27-accessibility-visual-qa` | QA and mobile |
 | T28 | Load security and failure testing | Blocked | - | 5 | T23, T26 | `task/T28-load-security-tests` | QA and platform |
 | T29 | Staging release and UAT | Blocked | - | 4 | T24, T26, T27, T28 | `task/T29-staging-uat` | Release |
 | T30 | Pilot fixes and release candidate | Blocked | - | 5 | T29 | `task/T30-release-candidate` | Repository-wide |
 | T31 | Production pilot launch | Blocked | - | 2 | T30 | `task/T31-pilot-launch` | Release operations |
-| T32 | OpenRouter gateway and structured outputs | Blocked | - | 4 | T09, T20, T23 | `task/T32-ai-gateway` | Backend AI |
+| T32 | OpenRouter gateway and structured outputs | **Ready** | - | 4 | T09, T20, T23 | `task/T32-ai-gateway` | Backend AI |
 | T33 | LangGraph worker and checkpoints | Blocked | - | 4 | T09, T20, T32 | `task/T33-langgraph-worker` | Worker |
-| T34 | Secure document parsing and OCR | Blocked | - | 6 | T09, T20, T23 | `task/T34-document-parsing` | Ingestion |
-| T35 | Private embeddings and vector indexing | Blocked | - | 5 | T04, T08, T12, T23, T24 | `task/T35-private-embeddings` | Data and ML |
+| T34 | Secure document parsing and OCR | **Ready** | - | 6 | T09, T20, T23 | `task/T34-document-parsing` | Ingestion |
+| T35 | Private embeddings and vector indexing | **Ready** | - | 5 | T04, T08, T12, T23, T24 | `task/T35-private-embeddings` | Data and ML |
 | T36 | Hybrid retrieval and curriculum resolution | Blocked | - | 6 | T08, T24, T35 | `task/T36-curriculum-retrieval` | Knowledge retrieval |
 | T37 | Ingestion and verification graph | Blocked | - | 7 | T10, T11, T33, T34, T36 | `task/T37-ingestion-graph` | Ingestion and memory |
 | T38 | Grounded fallback question generation | Blocked | - | 8 | T12, T13, T24, T33, T36 | `task/T38-question-generation` | Assessment |
@@ -170,7 +170,7 @@ This expands the acceptance gate in Section 4 for T05. It does not replace the b
 | T23 | Add structured safe logging, correlation IDs, metrics, traces, alerts, rate limits, upload defenses, circuit breakers, secret handling, audit events and operational dashboards. | Redaction tests prove prohibited content absent; alerts cover API/jobs/database/security; threat-model controls are exercised; failure modes preserve safe degraded operation. | TRD 14, 16-18; Schema 13, 16-17; API 18-19 |
 | T24 | Produce the minimum reviewed Physics concept/question set for the pilot, including objectives, claims, formulas, units, prerequisites, rubrics, explanations, provenance and coverage reporting. | Qualified review is recorded; every item maps to curriculum and concepts; ambiguity/duplicate checks pass; gaps are explicit; no private student content enters shared seeds. | PRD 9; Schema 7, 9 |
 | T25 | Implement provider/consumer contract tests, cross-user negative tests, RLS checks, pagination, errors, idempotency, concurrency and generated-client compatibility across completed API resources. | Every private resource rejects cross-user access; declared examples deserialize; changed idempotency bodies fail; OpenAPI and deployed behavior agree; test suite runs in CI. | API 20-22; TRD 19; Schema 16 |
-| T26 | Connect all merged features and run the required new-student-to-updated-reef scenario, including interruption, retry, repair, report and restart. Resolve only integration defects within task scope. | Full scenario passes on production-shaped APIs; no mock remains on the path; analytics and durable rows reconcile; smoke test is repeatable in CI/staging. | PRD 12.1; Flow 20.1; API 22.3 |
+| T26 | Run T26A first and repeat the full journey in T26B after T42. Connect all merged features and run the required new-student-to-updated-reef scenario, including interruption, retry, repair, report and restart. Resolve only integration defects within task scope. | Full scenario passes on production-shaped APIs; no mock remains on the path; analytics and durable rows reconcile; smoke test is repeatable in CI/staging. | PRD 12.1; Flow 20.1; API 22.3 |
 | T27 | Test all implemented screens at 320 px, 200% text, screen reader, keyboard/switch access, reduced motion, long copy, loading, empty, error, offline and restored states. Compare against approved PNGs/spec changes. | No critical accessibility defect; WCAG 2.2 AA target checks pass; visual deviations are approved and recorded; every essential state has text/non-color meaning. | UI/UX 12-16; Flow 17, 20.2 |
 | T28 | Run production-like load, concurrency, authorization, malicious-upload, prompt-injection, queue retry, provider outage, backup/restore and deletion-reconciliation tests. Tune only against measured bottlenecks. | SLO gates pass or have approved limits; no duplicate evidence/rewards under concurrency; restoration reapplies retention; critical/high security findings are resolved. | TRD 2, 14, 16, 19; API 19, 22 |
 
@@ -182,9 +182,20 @@ This expands the acceptance gate in Section 4 for T05. It does not replace the b
 | T30 | Fix accepted UAT blockers, add regression tests, regenerate contracts/builds, repeat affected release gates and produce the immutable release candidate. | Every blocker has a test; schema/API artifacts match code; release notes and known limitations are accurate; candidate is signed and reproducible. | Findings from T29 plus all six specs |
 | T31 | Run production migration/deployment, verify health and synthetic smoke tests, enable the pilot cohort, monitor alerts and document launch outcome. | Production health, auth, ingestion, mission, progress and privacy checks pass; monitoring and incident ownership are active; rollback decision window closes successfully. | TRD 18; PRD release criteria; release runbook |
 
+### T26 internal phases
+
+T26 has one owner, branch and completion decision. The two phases share the six-day estimate equally. Count T26 once. T26A can run alongside AI development. Neither T28 nor T29 can use T26A alone to satisfy its T26 dependency.
+
+| Phase | Entry and status | Acceptance evidence |
+| --- | --- | --- |
+| T26A core integration | **Passed** with Ginodh. T10, T14, T16, T18, T19, T21, T22 and T25 are Done. | Run the merged services with synthetic Physics data, hosted test authentication and a physical Android device. Cover onboarding, text and upload, interruption, notification deep link, verification, commit, mission, offline replay, repair, memory scheduling, XP, rewards, reef, report, quiet hours, export and restart. Reconcile operations, outbox and durable state. Document any provider gaps. Fixture runs are diagnostic only. |
+| T26B AI integration | **Blocked** until T42 is Done. T26A passed. | Repeat the complete scenario with all four integrated workflows. Verify overlapping concepts, temporary file deletion, generated questions, rubric grading, safe failure and recovery against T42 evidence. Reconcile analytics and durable state and pass the full CI/staging regression without mocks. |
+
+Keep T26 In Progress while either phase is outstanding. Apply the full acceptance gate below before closing T26.
+
 ### AI pipeline (T32-T42)
 
-T32-T42 correspond to AI01-AI11 in proposal order. All are future work. T32, T34 and T35 build on T23 security controls. T41 establishes evaluation gates in parallel with graph development. T42 applies them before T26. Existing domain services retain authority over all state changes.
+T32-T42 correspond to AI01-AI11 in proposal order. All are future work. T32, T34 and T35 build on T23 security controls. T41 establishes evaluation gates in parallel with graph development. T42 applies them before T26B. Existing domain services retain authority over all state changes.
 
 | ID | Required work and deliverables | Acceptance gate | Main authorities |
 | --- | --- | --- | --- |
@@ -198,7 +209,7 @@ T32-T42 correspond to AI01-AI11 in proposal order. All are future work. T32, T34
 | T39 | Build a rubric-grounded graph that proposes claim evidence from responses. Validate citations and contradictions before deterministic scoring. Preserve MCQ and numeric behavior. | Accept supported paraphrases, reject invented evidence and limit uncertain memory influence. Surface confirmation or dispute when needed. No model decides a grade or due date. | PRD 018-021; TRD 4, 10.1, 12; Schema 11; API 13, 15 |
 | T40 | Draft explanations from authorized decision facts and verified claims. Validate grounding and safety before display and retain deterministic templates. | Reject unsupported claims, protect hidden answers and fall back on timeout or validation failure. Wording cannot change grades, schedules, rewards or consent. | PRD 016-021; TRD 4, 10.1, 12; Flow 10; UI/UX 9.12-9.16; API 13 |
 | T41 | Define redacted LangSmith traces and versioned offline datasets for extraction, mapping, generation, grading and explanations. Set reviewed quality, latency and cost thresholds before promotion. | Capture step, model, prompt, tokens, latency, validation and safe errors. Separate environments and enforce retention. Block promotion on regression or absent evidence. | TRD 10.3, 14-16, 19; Schema 13; API 19 |
-| T42 | Exercise all four graphs with designated non-production services and synthetic material. Apply T41 gates and reconcile ingestion, memory, mission selection, grading, feedback and deletion before T26. | Pass quality thresholds, ownership and privacy checks. Injection, outages, stale resumes and duplicate delivery cause no unauthorized writes or duplicate evidence. No unresolved critical or high findings. | PRD 12; TRD 10-12, 14-16, 19; Flow 20; API 22 |
+| T42 | Exercise all four graphs with designated non-production services and synthetic material. Apply T41 gates and reconcile ingestion, memory, mission selection, grading, feedback and deletion before T26B. | Pass quality thresholds, ownership and privacy checks. Injection, outages, stale resumes and duplicate delivery cause no unauthorized writes or duplicate evidence. No unresolved critical or high findings. | PRD 12; TRD 10-12, 14-16, 19; Flow 20; API 22 |
 
 ## 5 Remaining-task definitions of done
 
@@ -407,14 +418,14 @@ gaps and the limits on source verification and redistribution.
 
 ## 7 Current next action
 
-T01-T22 and T24 are Done. T23 (Dima) is In Progress.
+T01-T24 are Done. T23 merged through [PR #72](https://github.com/Kavee-ginty/Memora/pull/72) at `e888c04`. See the [security and observability evidence](../evidence/T23_Security_Observability_Evidence.md).
 T25 (Ginodh) is Done after [PR #69](https://github.com/Kavee-ginty/Memora/pull/69) merged at `6379ce0`. See [test evidence](../evidence/T25_API_Contract_Evidence.md).
-T27 is Ready. T26 and T28-T31 are Blocked.
+T26A passed with Ginodh. T26 remains In Progress. See [integration evidence](../evidence/T26_Integration_Evidence.md). T26B is Blocked. T27 is In Progress with Neleesha Peiris. T28-T31 are Blocked.
 
 T10 ([PR #50](https://github.com/Kavee-ginty/Memora/pull/50)) and
 T19 ([PR #55](https://github.com/Kavee-ginty/Memora/pull/55)) are Done.
-All six T27 dependencies are complete. T26 now requires T42 in addition to its eight completed dependencies.
-T32-T42 are Blocked. Once T23 is Done, recheck T32, T34 and T35 for parallel work.
+All six T27 dependencies are complete. All eight T26A dependencies are complete. T42 gates only T26B within T26.
+T32, T34 and T35 are Ready for parallel work. T33 and T36-T42 remain Blocked. T28 still depends on T26.
 
 T22 completed in [PR #66](https://github.com/Kavee-ginty/Memora/pull/66)
 at [0f1edb2](https://github.com/Kavee-ginty/Memora/commit/0f1edb21e6625826ade4c6c83e8a89e8972027fc).

@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, Header, Request, Response, status
 
 from memora.api.openapi import COMMON_ERROR_RESPONSES
 from memora.api.operation_ids import OperationId
-from memora.api.security import AuthenticatedRequest, get_authenticated_request
+from memora.api.rate_limit import limited_identity
+from memora.api.security import AuthenticatedRequest
 from memora.api.v1.schemas.headers import IdempotencyHeaders, RequestHeaders
 from memora.api.v1.schemas.identity import (
     ConsentAcceptanceRequest,
@@ -36,7 +37,7 @@ router = APIRouter()
 )
 def get_profile(
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IdentityService, Depends(get_identity_service)],
 ) -> ProfileResponse:
     return service.profile(auth)
@@ -57,7 +58,7 @@ def update_profile(
     body: ProfileUpdateRequest,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IdentityService, Depends(get_identity_service)],
 ) -> ProfileResponse:
     return service.update_profile(auth, body, idempotency_key=idempotency.idempotency_key)
@@ -74,7 +75,7 @@ def update_profile(
 )
 def get_profile_preferences(
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IdentityService, Depends(get_identity_service)],
 ) -> ProfilePreferencesResponse:
     return service.preferences(auth)
@@ -93,7 +94,7 @@ def update_profile_preferences(
     body: ProfilePreferencesUpdateRequest,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IdentityService, Depends(get_identity_service)],
 ) -> ProfilePreferencesResponse:
     return service.update_preferences(auth, body, idempotency_key=idempotency.idempotency_key)
@@ -110,7 +111,7 @@ def update_profile_preferences(
 )
 def bootstrap_session(
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IdentityService, Depends(get_identity_service)],
 ) -> SessionBootstrapResponse:
     return service.bootstrap(auth)
@@ -132,7 +133,7 @@ def revoke_session(
     request: Request,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IdentityService, Depends(get_identity_service)],
 ) -> Response:
     service.revoke(
@@ -165,7 +166,7 @@ def register_device(
     response: Response,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IdentityService, Depends(get_identity_service)],
 ) -> DeviceRegistrationResponse:
     result, created = service.register_device(
@@ -189,7 +190,7 @@ def register_device(
 def delete_device(
     device_id: UUID,
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IdentityService, Depends(get_identity_service)],
 ) -> Response:
     service.delete_device(auth, device_id)
@@ -207,7 +208,7 @@ def delete_device(
 )
 def get_consent(
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IdentityService, Depends(get_identity_service)],
 ) -> ConsentResponse:
     return service.consent(auth)
@@ -229,7 +230,7 @@ def accept_consent(
     body: ConsentAcceptanceRequest,
     headers: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[IdentityService, Depends(get_identity_service)],
 ) -> ConsentAcceptanceResponse:
     return service.accept_consent(

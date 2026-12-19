@@ -38,7 +38,28 @@ class ConsentController extends StateNotifier<ConsentState> {
 
   String? get _accessToken => sessionController.state.session?.accessToken;
 
-  Future<void> load() => _reload();
+  bool _forMaterial = false;
+  Future<void> load({bool forMaterial = false}) {
+    _forMaterial = forMaterial;
+    return _reload();
+  }
+
+  ConsentPolicy _scope(ConsentPolicy policy) {
+    if (!_forMaterial ||
+        (policy.kind != ConsentPolicyKind.materialProcessing &&
+            policy.kind != ConsentPolicyKind.modelProcessing)) {
+      return policy;
+    }
+    return ConsentPolicy(
+      kind: policy.kind,
+      wireId: policy.wireId,
+      version: policy.version,
+      isRequired: true,
+      isCurrent: policy.isCurrent,
+      decision: policy.decision,
+      decidedAt: policy.decidedAt,
+    );
+  }
 
   /// Toggles one currently required, known policy.
   void toggle(String wireId) {
@@ -186,7 +207,9 @@ class ConsentController extends StateNotifier<ConsentState> {
     }
 
     try {
-      final policies = await repository.fetchConsent(accessToken: accessToken);
+      final policies = (await repository.fetchConsent(accessToken: accessToken))
+          .map(_scope)
+          .toList();
       if (!mounted) return;
       _pruneIdempotencyKeys(policies);
 

@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, Header, Request, Response, status
 from memora.api.errors import ApiError
 from memora.api.openapi import COMMON_ERROR_RESPONSES
 from memora.api.operation_ids import OperationId
-from memora.api.security import AuthenticatedRequest, get_authenticated_request
+from memora.api.rate_limit import limited_identity
+from memora.api.security import AuthenticatedRequest
 from memora.api.v1.schemas.headers import IdempotencyHeaders, RequestHeaders
 from memora.api.v1.schemas.privacy import (
     PrivacyDeletionCancelRequest,
@@ -37,7 +38,7 @@ def create_privacy_export(
     request: Request,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[PrivacyService, Depends(get_privacy_service)],
 ) -> PrivacyExportResponse:
     correlation_id = getattr(request.state, "correlation_id", None)
@@ -61,7 +62,7 @@ def create_privacy_export(
 def get_privacy_export(
     request_id: UUID,
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[PrivacyService, Depends(get_privacy_service)],
 ) -> PrivacyExportResponse:
     return service.get_export(auth, request_id)
@@ -109,7 +110,7 @@ def create_privacy_deletion(
     request: Request,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[PrivacyService, Depends(get_privacy_service)],
 ) -> PrivacyDeletionResponse:
     correlation_id = getattr(request.state, "correlation_id", None)
@@ -135,7 +136,7 @@ def create_privacy_deletion(
 def get_privacy_deletion(
     request_id: UUID,
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[PrivacyService, Depends(get_privacy_service)],
 ) -> PrivacyDeletionResponse:
     return service.get_deletion(auth, request_id)
@@ -156,7 +157,7 @@ def cancel_privacy_deletion(
     request: Request,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[PrivacyService, Depends(get_privacy_service)],
 ) -> PrivacyDeletionResponse:
     correlation_id = getattr(request.state, "correlation_id", None)

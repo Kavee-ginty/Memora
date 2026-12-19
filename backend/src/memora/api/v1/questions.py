@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, Header, Query, status
 
 from memora.api.openapi import COMMON_ERROR_RESPONSES
 from memora.api.operation_ids import OperationId
-from memora.api.security import AuthenticatedRequest, get_authenticated_request
+from memora.api.rate_limit import limited_identity
+from memora.api.security import AuthenticatedRequest
 from memora.api.v1.schemas.common import Page
 from memora.api.v1.schemas.headers import IdempotencyHeaders, RequestHeaders
 from memora.api.v1.schemas.question_reports import (
@@ -36,7 +37,7 @@ def create_question_report(
     body: QuestionReportCreateRequest,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[QuestionService, Depends(get_question_service)],
 ) -> QuestionReportResponse:
     result, _created = service.create_report(
@@ -59,7 +60,7 @@ def create_question_report(
 )
 def list_question_reports(
     _: Annotated[RequestHeaders, Header()],
-    authenticated: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    authenticated: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[QuestionService, Depends(get_question_service)],
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     cursor: Annotated[str | None, Query(min_length=1, max_length=512)] = None,
@@ -82,7 +83,7 @@ def list_question_reports(
 def get_question_report(
     report_id: UUID,
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[QuestionService, Depends(get_question_service)],
 ) -> QuestionReportResponse:
     return service.get_report(auth, report_id)

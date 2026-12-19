@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, Header, Query
 
 from memora.api.openapi import COMMON_ERROR_RESPONSES
 from memora.api.operation_ids import OperationId
-from memora.api.security import AuthenticatedRequest, get_authenticated_request
+from memora.api.rate_limit import limited_identity
+from memora.api.security import AuthenticatedRequest
 from memora.api.v1.schemas.common import Page
 from memora.api.v1.schemas.headers import RequestHeaders
 from memora.api.v1.schemas.memory import ConceptHistoryResponse, ConceptProgressItem
@@ -42,7 +43,7 @@ router = APIRouter()
 def list_concept_progress(
     subject_id: UUID,
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[MemoryService, Depends(get_memory_service)],
     limit: Annotated[int, Query(ge=1, le=MAX_SELECTION_LIMIT)] = DEFAULT_SELECTION_LIMIT,
     cursor: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
@@ -73,7 +74,7 @@ def list_concept_progress(
 def get_concept_history(
     concept_id: UUID,
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[MemoryService, Depends(get_memory_service)],
     limit: Annotated[int, Query(ge=1, le=MAX_HISTORY_LIMIT)] = DEFAULT_HISTORY_LIMIT,
     cursor: Annotated[str | None, Query(min_length=1, max_length=200)] = None,

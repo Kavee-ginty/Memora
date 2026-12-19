@@ -262,7 +262,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _buildPage(
           context,
           state,
-          AddMaterialScreen(subjectId: state.pathParameters['subjectId']),
+          Consumer(
+            builder: (context, ref, _) {
+              final bootstrap = ref
+                  .watch(sessionControllerProvider)
+                  .bootstrapData;
+              if (bootstrap == null) return const SizedBox.shrink();
+              if (!bootstrap.capabilities.canAddLearningMaterial) {
+                return const ConsentReviewScreen(forMaterial: true);
+              }
+              return AddMaterialScreen(
+                subjectId: state.pathParameters['subjectId'],
+              );
+            },
+          ),
         ),
       ),
       GoRoute(

@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, Header
 
 from memora.api.openapi import COMMON_ERROR_RESPONSES
 from memora.api.operation_ids import OperationId
-from memora.api.security import AuthenticatedRequest, get_authenticated_request
+from memora.api.rate_limit import limited_identity
+from memora.api.security import AuthenticatedRequest
 from memora.api.v1.schemas.headers import IdempotencyHeaders, RequestHeaders
 from memora.api.v1.schemas.missions import (
     AttemptResult,
@@ -35,7 +36,7 @@ router = APIRouter()
 )
 def get_today_mission(
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[MissionService, Depends(get_mission_service)],
 ) -> TodayMissionResponse:
     return service.today(auth)
@@ -52,7 +53,7 @@ def get_today_mission(
 def get_mission(
     mission_id: UUID,
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[MissionService, Depends(get_mission_service)],
 ) -> MissionManifest:
     return service.get(auth, mission_id)
@@ -70,7 +71,7 @@ def start_mission(
     mission_id: UUID,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[MissionService, Depends(get_mission_service)],
 ) -> MissionManifest:
     return service.start(auth, mission_id, idempotency_key=idempotency.idempotency_key)
@@ -89,7 +90,7 @@ def get_mission_item(
     mission_id: UUID,
     item_id: UUID,
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[MissionService, Depends(get_mission_service)],
 ) -> MissionItemResponse:
     return service.item(auth, mission_id, item_id)
@@ -112,7 +113,7 @@ def submit_attempt(
     item_id: UUID,
     body: SubmitAttemptRequest,
     headers: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[MissionService, Depends(get_mission_service)],
 ) -> AttemptResult:
     return service.submit(auth, headers, mission_id, item_id, body)
@@ -131,7 +132,7 @@ def skip_mission_item(
     item_id: UUID,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[MissionService, Depends(get_mission_service)],
 ) -> AttemptResult:
     return service.skip(
@@ -154,7 +155,7 @@ def pause_mission(
     mission_id: UUID,
     _: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[MissionService, Depends(get_mission_service)],
 ) -> MissionSummary:
     return service.pause(auth, mission_id, idempotency_key=idempotency.idempotency_key)
@@ -176,7 +177,7 @@ def complete_mission(
     mission_id: UUID,
     headers: Annotated[RequestHeaders, Header()],
     idempotency: Annotated[IdempotencyHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[MissionService, Depends(get_mission_service)],
 ) -> MissionCompletionResult:
     return service.complete(
@@ -198,7 +199,7 @@ def complete_mission(
 def get_mission_results(
     mission_id: UUID,
     _: Annotated[RequestHeaders, Header()],
-    auth: Annotated[AuthenticatedRequest, Depends(get_authenticated_request)],
+    auth: Annotated[AuthenticatedRequest, Depends(limited_identity)],
     service: Annotated[MissionService, Depends(get_mission_service)],
 ) -> MissionCompletionResult:
     return service.results(auth, mission_id)

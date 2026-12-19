@@ -1,0 +1,33 @@
+{
+  "collected_utc": "2026-12-19T07:18:30.842198+00:00",
+  "targets": {
+    "memora-api": "up",
+    "memora-worker": "up"
+  },
+  "grafana_instant_series_counts": {
+    "API Request Rate by Route Class & Status": 2,
+    "API p95 Latency (ms) by Route Class": 2,
+    "Worker Jobs by Type & State": 4,
+    "Worker Queue Age p95 (ms)": 1,
+    "Database Operations & Errors by Query Class": 3,
+    "Database Pool Checked-Out Connections": 1,
+    "AI Operations by Model & Validation Outcome": 0,
+    "Learning Outcome Bands (Anonymized)": 0,
+    "Security Events (Auth Denials, Rate Limits, Circuit Breakers)": 1,
+    "Database connections": 1,
+    "Waiting database locks": 1,
+    "Streaming replicas visible to monitor": 1,
+    "Database sampling health": 1,
+    "Trace export drops per second": 1
+  },
+  "jaeger_trace_id": "3fc4d8bec38b4219a0819f11d80fbf02",
+  "services": [
+    "memora-api",
+    "memora-worker"
+  ],
+  "operations": [
+    "http.request",
+    "http.request",
+    "worker.ingestion_job"
+  ]
+}

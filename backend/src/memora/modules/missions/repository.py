@@ -16,6 +16,7 @@ from sqlalchemy import Connection, Engine, text
 
 from memora.api.errors import ApiError
 from memora.api.security import AuthContext
+from memora.core.telemetry import record_learning_event
 from memora.modules.memory.constants import (
     SELECTION_REASON_ERROR_REPAIR,
     SELECTION_REASON_NEW_CONCEPT,
@@ -277,6 +278,11 @@ class MissionRepository:
                 now=now,
             )
             self._present_next(connection, mission_id, now)
+            record_learning_event(
+                mission_type=str(item["mission_type"]),
+                source_class=str(snapshot.source_class),
+                outcome_band=str(outcome.classification),
+            )
             return self._attempt_result(connection, mission_id, item_id, attempt_id)
 
     def skip(

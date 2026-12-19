@@ -1,3 +1,4 @@
+import time
 from enum import StrEnum
 from functools import lru_cache
 from uuid import uuid4
@@ -13,6 +14,7 @@ from memora.api.openapi import COMMON_ERROR_RESPONSES
 from memora.api.operation_ids import OperationId
 from memora.api.v1.schemas.errors import ErrorDetail, ErrorEnvelope
 from memora.core.config import get_settings
+from memora.core.telemetry import record_db_event
 
 
 class HealthStatus(StrEnum):
@@ -36,14 +38,34 @@ def readiness_engine(database_url: str) -> Engine:
 
 
 def database_is_ready() -> bool:
+    started = time.perf_counter()
     try:
         with readiness_engine(get_settings().database_url).connect() as connection:
             if connection.scalar(text("SELECT 1")) != 1:
+                record_db_event(
+                    operation="select",
+                    query_class="health_ready",
+                    latency_ms=(time.perf_counter() - started) * 1000.0,
+                    outcome="error",
+                )
                 return False
             from memora.modules.privacy.repository import unreconciled_deletions_exist
 
-            return not unreconciled_deletions_exist(connection)
+            ready_flag = not unreconciled_deletions_exist(connection)
+            record_db_event(
+                operation="select",
+                query_class="health_ready",
+                latency_ms=(time.perf_counter() - started) * 1000.0,
+                outcome="ok" if ready_flag else "blocked",
+            )
+            return ready_flag
     except SQLAlchemyError:
+        record_db_event(
+            operation="select",
+            query_class="health_ready",
+            latency_ms=(time.perf_counter() - started) * 1000.0,
+            outcome="error",
+        )
         return False
 
 

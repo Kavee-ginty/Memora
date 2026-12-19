@@ -21,6 +21,7 @@ from typing import Final, Literal, Protocol
 
 import jwt
 
+from memora.core.resilience import CIRCUIT_BREAKERS, CircuitOpenError
 from memora.modules.notifications.payload import (
     NotificationPayload,
     payload_to_data,
@@ -70,6 +71,13 @@ class NotificationProvider(Protocol):
     def send(
         self, payload: NotificationPayload, push_token: str
     ) -> ProviderResult: ...  # pragma: no cover - protocol
+
+
+class DisabledNotificationProvider:
+    """No dispatch, no success receipt, no reminder allowance consumed."""
+
+    def send(self, payload: NotificationPayload, push_token: str) -> ProviderResult:
+        return ProviderResult(outcome=PROVIDER_OUTCOME_PERMANENT, reason_code="provider_disabled")
 
 
 class LoggingNotificationProvider:
@@ -268,6 +276,11 @@ class FcmNotificationProvider:
         )
 
     def send(self, payload: NotificationPayload, push_token: str) -> ProviderResult:
+        breaker = CIRCUIT_BREAKERS.get("fcm")
+        try:
+            breaker.before_call()
+        except CircuitOpenError:
+            return ProviderResult(outcome=PROVIDER_OUTCOME_RETRYABLE, reason_code=REASON_TIMEOUT)
         try:
             response = self._send_once(payload, push_token)
             if response.status == 401:
@@ -275,15 +288,22 @@ class FcmNotificationProvider:
                 self._drop_cached_token()
                 response = self._send_once(payload, push_token)
         except FcmTransportError:
+            breaker.record_failure()
             return ProviderResult(outcome=PROVIDER_OUTCOME_RETRYABLE, reason_code=REASON_TIMEOUT)
         except jwt.PyJWTError:
             # Signing hiccups are transient from this adapter's perspective;
             # the key itself was validated at construction time.
+            breaker.record_failure()
             return ProviderResult(
                 outcome=PROVIDER_OUTCOME_RETRYABLE, reason_code=REASON_SERVER_ERROR
             )
 
-        return _classify_fcm_response(response)
+        result = _classify_fcm_response(response)
+        if result.outcome == PROVIDER_OUTCOME_RETRYABLE:
+            breaker.record_failure()
+        else:
+            breaker.record_success()
+        return result
 
 
 def _classify_fcm_response(response: FcmTransportResponse) -> ProviderResult:
@@ -335,6 +355,8 @@ def resolve_service_account_json(settings) -> str:  # noqa: ANN001 - Settings ty
 def build_provider(settings) -> NotificationProvider:  # noqa: ANN001 - Settings type cycle
     """Create the configured provider; fail fast on unusable configuration."""
 
+    if not getattr(settings, "notifications_enabled", True):
+        return DisabledNotificationProvider()
     selection = settings.notification_provider
     if selection == "logging":
         return LoggingNotificationProvider()

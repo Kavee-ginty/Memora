@@ -8,6 +8,7 @@ derived from the stored rubric by the server.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Protocol
@@ -18,6 +19,14 @@ from memora.modules.questions.normalization import (
     first_matching_phrase,
     normalize_text,
 )
+
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+MAX_SHORT_ANSWER_CHARS = 2000
+
+
+def sanitize_student_response(response: str, *, max_chars: int = MAX_SHORT_ANSWER_CHARS) -> str:
+    """Strip control bytes and bound untrusted short-answer text before evaluation."""
+    return _CONTROL_CHAR_RE.sub("", response)[:max_chars]
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,7 +101,7 @@ def evaluate_claims(
     evaluator: ClaimEvaluator | None = None,
 ) -> ClaimEvaluation:
     active = evaluator or DeterministicClaimEvaluator()
-    normalized = normalize_text(response)
+    normalized = normalize_text(sanitize_student_response(response))
     matches: list[ClaimMatch] = []
     rejected_claim_ids: list[str] = []
     for claim in rubric.claims:

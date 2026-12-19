@@ -1,0 +1,16 @@
+DROP TRIGGER audit_review_insert ON public.questions;
+DROP TRIGGER audit_review_update ON public.questions;
+DROP TRIGGER audit_review_insert ON public.question_versions;
+DROP TRIGGER audit_review_update ON public.question_versions;
+DROP TRIGGER audit_review_insert ON public.concept_versions;
+DROP TRIGGER audit_review_update ON public.concept_versions;
+DROP TRIGGER audit_review_insert ON public.knowledge_claims;
+DROP TRIGGER audit_review_update ON public.knowledge_claims;
+DROP TRIGGER audit_review_insert ON public.concept_edges;
+DROP TRIGGER audit_review_update ON public.concept_edges;
+DROP TRIGGER audit_review_insert ON public.curriculum_versions;
+DROP TRIGGER audit_review_update ON public.curriculum_versions;
+DROP TRIGGER audit_review_insert ON public.question_reports;
+DROP TRIGGER audit_review_update ON public.question_reports;
+DROP TRIGGER audit_review_insert ON public.grading_results;
+DROP FUNCTION public.memora_audit_review();
