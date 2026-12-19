@@ -52,59 +52,73 @@ class MemoraBottomSheet extends StatelessWidget {
                   ),
                 ),
               ),
-              // Header
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  MemoraSpacing.space24,
-                  MemoraSpacing.space16,
-                  MemoraSpacing.space16,
-                  MemoraSpacing.space12,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              title,
-                              style: MemoraTypography.sectionTitle,
-                            ),
-                          ),
-                          if (subtitle != null) ...<Widget>[
-                            const SizedBox(height: MemoraSpacing.space4),
-                            Text(subtitle!, style: MemoraTypography.metadata),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (showCloseButton)
-                      Semantics(
-                        button: true,
-                        label: 'Close sheet',
-                        child: IconButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.close),
-                          color: MemoraColors.textPrimary,
-                          tooltip: 'Close',
-                          constraints: const BoxConstraints(
-                            minWidth: MemoraSpacing.minTouchTarget,
-                            minHeight: MemoraSpacing.minTouchTarget,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              // Scrollable body
+              // Header + body share one scroll view so large text at 200%
+              // never overflows the 90% sheet height cap.
               Flexible(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(MemoraSpacing.space24),
-                  child: child,
+                  padding: const EdgeInsets.fromLTRB(
+                    MemoraSpacing.space24,
+                    MemoraSpacing.space16,
+                    MemoraSpacing.space16,
+                    MemoraSpacing.space24,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    title,
+                                    style: MemoraTypography.sectionTitle,
+                                  ),
+                                ),
+                                if (subtitle != null) ...<Widget>[
+                                  const SizedBox(height: MemoraSpacing.space4),
+                                  Text(
+                                    subtitle!,
+                                    style: MemoraTypography.metadata,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          if (showCloseButton)
+                            Semantics(
+                              button: true,
+                              label: 'Close sheet',
+                              child: IconButton(
+                                onPressed: () => Navigator.of(context).pop(),
+                                icon: const Icon(Icons.close),
+                                color: MemoraColors.textPrimary,
+                                tooltip: 'Close',
+                                constraints: const BoxConstraints(
+                                  minWidth: MemoraSpacing.minTouchTarget,
+                                  minHeight: MemoraSpacing.minTouchTarget,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: MemoraSpacing.space12),
+                      const Divider(height: 1),
+                      const SizedBox(height: MemoraSpacing.space24),
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          right: MemoraSpacing.space8,
+                        ),
+                        child: child,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               // Sticky bottom action if provided

@@ -394,6 +394,8 @@ class _Daily extends ConsumerWidget {
                 semanticsLabel: 'Mission progress',
                 minHeight: 8,
                 borderRadius: BorderRadius.circular(8),
+                color: MemoraColors.actionText,
+                backgroundColor: MemoraColors.progressTrack,
               ),
             ],
             const SizedBox(height: 18),

@@ -121,7 +121,7 @@ class MemoraProgressCard extends StatelessWidget {
                       IconTheme(
                         data: const IconThemeData(
                           size: 20,
-                          color: MemoraColors.brandBlue,
+                          color: MemoraColors.actionText,
                         ),
                         child: icon!,
                       ),

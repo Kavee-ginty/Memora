@@ -187,6 +187,11 @@ abstract final class MemoraTheme {
         showDragHandle: true,
         dragHandleColor: MemoraColors.textMuted,
       ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: MemoraColors.actionText,
+        linearTrackColor: MemoraColors.progressTrack,
+        circularTrackColor: MemoraColors.progressTrack,
+      ),
       dividerTheme: const DividerThemeData(
         color: MemoraColors.borderDefault,
         thickness: 1,

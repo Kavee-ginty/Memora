@@ -42,7 +42,9 @@ class MemoraDialog extends StatelessWidget {
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400),
-        child: Padding(
+        // Keeps long messages and stacked actions reachable at 320 px width
+        // and 200% text scale instead of overflowing the dialog bounds.
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(MemoraSpacing.space24),
           child: Column(
             mainAxisSize: MainAxisSize.min,

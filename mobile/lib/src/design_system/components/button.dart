@@ -91,6 +91,7 @@ class _MemoraButtonState extends State<MemoraButton> {
                 (textScale > 1.2 ? textScale * 0.9 : 1.0))
             .clamp(MemoraSpacing.minTouchTarget, 120.0);
 
+    final Color foregroundColor = _textColorFor(context);
     Widget content = Row(
       mainAxisSize: widget.isFullWidth ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -135,7 +136,6 @@ class _MemoraButtonState extends State<MemoraButton> {
 
     final BoxDecoration decoration = _buildDecoration(context);
     final bool isFocused = _effectiveFocusNode.hasFocus;
-    final Color foregroundColor = _textColorFor(context);
 
     return Semantics(
       button: true,
