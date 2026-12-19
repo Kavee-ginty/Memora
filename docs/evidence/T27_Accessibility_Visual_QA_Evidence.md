@@ -246,6 +246,39 @@ using synthetic data and recording results by date/device/check as in the T07
 and T14 evidence tables. Do not log learning text, answers, tokens or
 authorization headers.
 
+### Manual device sweep record (to complete)
+
+Run the T27 checkout build with the designated test configuration. On the
+Android emulator, forward the host API and launch from `mobile/`:
+
+```powershell
+adb reverse tcp:8000 tcp:8000
+flutter run -d emulator-5554 `
+  --dart-define=MEMORA_SUPABASE_URL=<test-project-url> `
+  --dart-define=MEMORA_SUPABASE_PUBLISHABLE_KEY=<publishable-key> `
+  --dart-define=MEMORA_API_BASE_URL=http://127.0.0.1:8000 `
+  --dart-define=MEMORA_ENVIRONMENT=local
+```
+
+Keep the `flutter run` session open during the sweep (`q` stops the app).
+Replace each **Pending** below with `Pass` and a short observed result matching
+the T07/T14 evidence style, and update the matching row in the checklist above.
+
+| Date | Device / OS / settings | Check | Result |
+| --- | --- | --- | --- |
+| YYYY-MM-DD | Android 17 / API 37 emulator (`Medium_Phone_API_37.0`), TalkBack on | TalkBack sweep: onboarding, sign-in, create account, recovery, consent, Home, Learning placeholder, ingestion states, Daily Mission feedback/repair, Progress/Statistics, Profile/settings, Privacy; headings, reading order, state announcements, live feedback, offline/pending notices, dialog/sheet focus confinement and restoration | **Pending** |
+| YYYY-MM-DD | Android 17 / API 37 emulator (`Medium_Phone_API_37.0`), Switch Access / physical keyboard | Switch Access and hardware-keyboard traversal/activation across root tabs, forms, dialogs, sheets and quiz/mission controls | **Pending** |
+| YYYY-MM-DD | Android 17 / API 37 emulator (`Medium_Phone_API_37.0`), system font scale 200% | 320 dp-class layout, long copy and overflow inspection | **Pending** |
+| YYYY-MM-DD | Android 17 / API 37 emulator (`Medium_Phone_API_37.0`), Remove animations / animations disabled | Route transitions, onboarding indicator, skeletons, path halo and reef growth | **Pending** |
+| YYYY-MM-DD | Android 17 / API 37 emulator (`Medium_Phone_API_37.0`), high contrast text and bold text | Component and screen contrast and legibility | **Pending** |
+| YYYY-MM-DD | Android 17 / API 37 emulator (`Medium_Phone_API_37.0`) | Offline, pending-sync, restored-process and session-recovery states using synthetic accounts | **Pending** |
+| YYYY-MM-DD | Android 17 / API 37 emulator (`Medium_Phone_API_37.0`), tablet/large-screen width | Large-screen layout checks (`UIX-016`) | **Pending** |
+| YYYY-MM-DD | iOS device or Simulator on macOS, VoiceOver on | VoiceOver equivalent sweep (requires macOS/device or explicit owner re-deferral; T14 deferral still applies) | **Pending** |
+
+If a defect is found, record it here, fix it inside the T27 boundary with a
+regression test, refresh affected goldens and re-run the affected checks before
+updating the status.
+
 ## Golden refresh record
 
 Goldens were regenerated on Windows with Flutter 3.47.5 because text
@@ -283,6 +316,35 @@ From the repository root:
 | --- | --- |
 | `backend\.venv\Scripts\python.exe tools\contracts\generate_contracts.py --check` | No `backend\.venv` exists in this checkout; ran the equivalent repo-root interpreter `.\.venv\Scripts\python.exe tools\contracts\generate_contracts.py --check` |
 | `.\.venv\Scripts\python.exe tools\contracts\generate_contracts.py --check` | Pass (exit 0); OpenAPI export and generated Dart client are drift-clean |
+
+### Database-backed backend verification (19 December 2026)
+
+The local PostgreSQL 16 (pgvector) and API containers were running and healthy
+(`infra-postgres-1`, `infra-api-1`; `/health/ready` returned `{"status":"ok"}`).
+The previously skipped database-backed tests were run against a freshly
+recreated disposable `_test` database (`memora_t27_test`) for each of the 20
+database-touching test files, so shared-schema state from an earlier test module
+could not affect a module's assertions:
+
+| Check | Result |
+| --- | --- |
+| Database-touching files (20 files, each against a fresh `memora_t27_test`) | Pass; 263 tests, 0 failed, 0 skipped, including `test_migrations.py` (12 tests) |
+| Backend suite without a test database (`backend/tests` excluding `test_migrations.py`) | Pass; 607 passed, 194 skipped (`MEMORA_TEST_DATABASE_URL is not configured`) |
+| Full backend suite with a disposable test database | **813 tests pass; 0 skipped** |
+
+Each database-touching file was run with
+`.\.venv\Scripts\python.exe -m pytest backend\tests\<file>.py -q -p no:warnings`
+and `MEMORA_TEST_DATABASE_URL` pointing at `memora_t27_test`; the database was
+dropped and recreated with `dropdb`/`createdb` in the local PostgreSQL container
+before each file. No password was printed or recorded.
+
+Pre-existing isolation observation: running all backend tests in one pytest
+session against a single reused `_test` database fails
+`test_privacy_db_contracts.py::test_privacy_export_end_to_end_with_worker_and_package_contents`
+(`assert 2 == 1`) because an earlier module leaves a completed export row that
+the privacy reconcile count includes. Each file passes against a fresh
+disposable database, and this is unrelated to the T27 changes; it is recorded
+as a follow-up outside this task boundary rather than changing backend tests.
 
 T27 made no backend, schema, OpenAPI or generated-client change.
 
