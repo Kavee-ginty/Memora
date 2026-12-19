@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from memora.api.errors import install_error_handlers
 from memora.api.health import router as health_router
 from memora.api.openapi import custom_openapi
-from memora.api.rate_limit import evaluate_request_rate_limit
+from memora.api.rate_limit import RATE_LIMITER, evaluate_request_rate_limit
 from memora.api.v1.router import router as v1_router
 from memora.api.v1.schemas.errors import ErrorDetail, ErrorEnvelope
 from memora.core.config import get_settings
@@ -32,6 +32,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level, force=False)
+    RATE_LIMITER.reset()
     app = FastAPI(
         title="Memora API",
         version="0.1.0",

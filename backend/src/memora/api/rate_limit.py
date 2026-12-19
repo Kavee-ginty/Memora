@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import inspect
 import json
 import threading
 import time
@@ -13,6 +14,7 @@ from typing import Literal
 
 from fastapi import Request
 
+from memora.api.security import get_authenticated_request
 from memora.core.telemetry import normalize_route_class, record_security_event
 
 LimitCategory = Literal[
@@ -87,27 +89,61 @@ def extract_client_ip(request: Request, *, trust_proxy_headers: bool = False) ->
     return (client.host if client and client.host else "unknown")[:64]
 
 
+def _override_principal_subject(request: Request) -> str | None:
+    """Resolve principal subject from an active FastAPI auth override (e.g. test harness)."""
+    app = request.scope.get("app")
+    overrides = getattr(app, "dependency_overrides", None)
+    if not isinstance(overrides, dict):
+        return None
+    override = overrides.get(get_authenticated_request)
+    if override is None or not callable(override):
+        return None
+    try:
+        sig = inspect.signature(override)
+        for param in sig.parameters.values():
+            if param.default is inspect.Parameter.empty and param.kind not in (
+                inspect.Parameter.VAR_POSITIONAL,
+                inspect.Parameter.VAR_KEYWORD,
+            ):
+                return None
+        resolved = override()
+    except Exception:
+        return None
+    context = getattr(resolved, "context", resolved)
+    subject = getattr(context, "subject", None) or getattr(context, "user_id", None)
+    if isinstance(subject, str) and subject:
+        return subject
+    return None
+
+
 def extract_principal_bucket(request: Request) -> str | None:
     """Derive a non-reversible principal key without storing raw JWTs."""
     auth_header = request.headers.get("Authorization", "").strip()
-    if not auth_header.lower().startswith("bearer "):
-        return None
-    token = auth_header[7:].strip()
-    if not token:
-        return None
-    parts = token.split(".")
-    if len(parts) == 3:
-        try:
-            padded = parts[1] + "=" * (-len(parts[1]) % 4)
-            claims = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
-            sub = claims.get("sub")
-            if isinstance(sub, str) and sub:
-                digest = hashlib.sha256(sub.encode("utf-8")).hexdigest()[:24]
-                return f"sub:{digest}"
-        except Exception:
-            pass
-    digest = hashlib.sha256(token.encode("utf-8")).hexdigest()[:24]
-    return f"tok:{digest}"
+    if auth_header.lower().startswith("bearer "):
+        token = auth_header[7:].strip()
+        if not token:
+            return None
+        parts = token.split(".")
+        if len(parts) == 3:
+            try:
+                padded = parts[1] + "=" * (-len(parts[1]) % 4)
+                claims = json.loads(
+                    base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+                )
+                sub = claims.get("sub")
+                if isinstance(sub, str) and sub:
+                    digest = hashlib.sha256(sub.encode("utf-8")).hexdigest()[:24]
+                    return f"sub:{digest}"
+            except Exception:
+                pass
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()[:24]
+        return f"tok:{digest}"
+
+    override_subject = _override_principal_subject(request)
+    if override_subject is not None:
+        digest = hashlib.sha256(override_subject.encode("utf-8")).hexdigest()[:24]
+        return f"sub:{digest}"
+    return None
 
 
 class SlidingWindowRateLimiter:
