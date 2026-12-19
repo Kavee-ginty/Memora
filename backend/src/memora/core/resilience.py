@@ -7,6 +7,10 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Literal
+from uuid import UUID
+
+from sqlalchemy import Engine, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from memora.core.telemetry import record_security_event
 
@@ -163,30 +167,64 @@ class DailyTokenBudget:
             self._date_key = datetime.now(UTC).date()
             self._used_tokens = 0
 
-    def check_and_reserve(self, estimated_tokens: int = 1500) -> bool:
-        today = datetime.now(UTC).date()
+    def check_and_reserve(
+        self, estimated_tokens: int = 1500, *, reservation: UUID | None = None
+    ) -> bool:
         with self._lock:
-            if today != self._date_key:
+            today = datetime.now(UTC).date()
+            if self._date_key != today:
                 self._date_key = today
                 self._used_tokens = 0
-            if self._used_tokens + max(0, estimated_tokens) > self._max_daily_tokens:
-                record_security_event(
-                    event_type="ai_budget_exhausted",
-                    outcome="throttled",
-                    route_class="openrouter",
-                )
+            if (
+                self._used_tokens + estimated_tokens > self._max_daily_tokens
+                or estimated_tokens <= 0
+            ):
                 return False
-            self._used_tokens += max(0, estimated_tokens)
+            self._used_tokens += estimated_tokens
             return True
 
-    def record_actual(self, total_tokens: int, *, estimated_reserved: int = 1500) -> None:
-        today = datetime.now(UTC).date()
+    def record_actual(
+        self, total_tokens: int, *, estimated_reserved: int = 1500, reservation: UUID | None = None
+    ) -> None:
         with self._lock:
-            if today != self._date_key:
-                self._date_key = today
-                self._used_tokens = 0
-            delta = total_tokens - estimated_reserved
-            self._used_tokens = max(0, self._used_tokens + delta)
+            if self._date_key == datetime.now(UTC).date():
+                self._used_tokens = max(
+                    0, self._used_tokens + max(0, total_tokens) - estimated_reserved
+                )
+
+
+class PostgresBudget:
+    """Each cost mutation commits independently of the external call."""
+
+    def __init__(self, engine: Engine, limit: int):
+        self.engine = engine
+        self.limit = limit
+
+    def _call(self, sql: str, params: dict) -> bool:
+        try:
+            with self.engine.begin() as conn:
+                conn.execute(text("SET LOCAL ROLE memora_worker"))
+                conn.execute(text("SET LOCAL lock_timeout = '2s'"))
+                return bool(conn.scalar(text(sql), params))
+        except SQLAlchemyError:
+            record_security_event(
+                event_type="ai_budget_unavailable", outcome="error", route_class="openrouter"
+            )
+            return False
+
+    def check_and_reserve(self, estimated_tokens: int, *, reservation: UUID) -> bool:
+        return self._call(
+            "SELECT public.memora_reserve_ai(:id,:cost,:ceiling)",
+            {"id": reservation, "cost": estimated_tokens, "ceiling": self.limit},
+        )
+
+    def record_actual(
+        self, total_tokens: int, *, estimated_reserved: int, reservation: UUID
+    ) -> None:
+        self._call(
+            "SELECT public.memora_reconcile_ai(:id,:cost)",
+            {"id": reservation, "cost": total_tokens},
+        )
 
 
 CIRCUIT_BREAKERS = CircuitBreakerRegistry()

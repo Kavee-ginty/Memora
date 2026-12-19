@@ -410,3 +410,14 @@ def test_audit_events_db_append_only_and_redacted_when_postgres_configured() -> 
         assert row["action"] == "consent.accepted"
         assert row["safe_metadata"]["manual_text"] == REDACTED
         assert row["safe_metadata"]["policy_id"] == "terms"
+
+
+def test_budget_reservations_are_atomic_and_reconciled():
+    from concurrent.futures import ThreadPoolExecutor
+
+    budget = DailyTokenBudget(max_daily_tokens=2000)
+    with ThreadPoolExecutor(8) as pool:
+        assert sum(pool.map(budget.check_and_reserve, [500] * 20)) == 4
+    budget.record_actual(100, estimated_reserved=500)
+    assert budget.check_and_reserve(400)
+    assert not budget.check_and_reserve(1)

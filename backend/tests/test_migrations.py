@@ -1160,3 +1160,35 @@ def test_engagement_migration_contract(migration_database_url: str) -> None:
         )
         assert "created_at DESC" in index_definition
     engine.dispose()
+
+
+def test_shared_budget_is_worker_only_and_idempotent(migration_database_url: str):
+    command.upgrade(alembic_config(migration_database_url), "head")
+    engine = create_test_engine(migration_database_url)
+    with engine.connect() as conn:
+        for role in ["memora_api", "memora_worker"]:
+            assert not conn.scalar(
+                text("SELECT has_table_privilege(:role,'public.ai_budget_days','UPDATE')"),
+                {"role": role},
+            )
+            assert conn.scalar(
+                text(
+                    "SELECT has_function_privilege(:role,"
+                    "'public.memora_reserve_ai(uuid,bigint,bigint)','EXECUTE')"
+                ),
+                {"role": role},
+            ) == (role == "memora_worker")
+        conn.execute(text("SET LOCAL ROLE memora_worker"))
+        key = uuid4()
+        reserve = text("SELECT public.memora_reserve_ai(:id,1500,2000000000)")
+        settle = text("SELECT public.memora_reconcile_ai(:id,:actual)")
+        for _ in range(2):
+            assert conn.scalar(reserve, {"id": key})
+        for _ in range(2):
+            assert conn.scalar(settle, {"id": key, "actual": 500})
+        assert not conn.scalar(settle, {"id": key, "actual": 1})
+        assert not conn.scalar(reserve, {"id": key})
+        assert not conn.scalar(
+            text("SELECT public.memora_reserve_ai(:id,500,499)"), {"id": uuid4()}
+        )
+        conn.rollback()

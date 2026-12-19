@@ -14,9 +14,15 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Any, Protocol
+from uuid import uuid4
 
-from memora.core.resilience import AI_TOKEN_BUDGET, CIRCUIT_BREAKERS, CircuitOpenError
-from memora.core.telemetry import record_ai_event
+from memora.core.resilience import (
+    AI_TOKEN_BUDGET,
+    CIRCUIT_BREAKERS,
+    CircuitOpenError,
+    PostgresBudget,
+)
+from memora.core.telemetry import record_ai_event, record_security_event
 from memora.modules.ingestion.constants import (
     CANDIDATE_SCHEMA_VERSION,
     CANDIDATE_TYPES,
@@ -229,7 +235,9 @@ class OpenRouterExtractionProvider:
         model: str,
         timeout_seconds: int = 60,
         post_json: Any | None = None,
+        budget: PostgresBudget | None = None,
     ) -> None:
+        self.budget = budget or AI_TOKEN_BUDGET
         self.api_key = api_key
         self.model = model
         self.timeout_seconds = timeout_seconds
@@ -245,29 +253,6 @@ class OpenRouterExtractionProvider:
         aliases: list[dict[str, Any]],
     ) -> list[ExtractedCandidate]:
         started = time.perf_counter()
-        breaker = CIRCUIT_BREAKERS.get("openrouter")
-        try:
-            breaker.before_call()
-        except CircuitOpenError as exc:
-            record_ai_event(
-                task="extraction",
-                model=self.model or self.model_key,
-                prompt_version=self.prompt_version,
-                validation_outcome="circuit_open",
-                latency_ms=0.0,
-            )
-            raise ExtractionUnavailable("The extraction provider is temporarily paused.") from exc
-
-        if not AI_TOKEN_BUDGET.check_and_reserve(estimated_tokens=1500):
-            record_ai_event(
-                task="extraction",
-                model=self.model or self.model_key,
-                prompt_version=self.prompt_version,
-                validation_outcome="budget_exhausted",
-                latency_ms=0.0,
-            )
-            raise ExtractionUnavailable("The daily AI extraction budget has been reached.")
-
         content: list[dict[str, Any]] = [
             {
                 "type": "text",
@@ -322,6 +307,42 @@ class OpenRouterExtractionProvider:
                 {"role": "user", "content": content},
             ],
         }
+        # Reserve output plus prompt bytes and a conservative media allowance.
+        estimate = (
+            1200
+            + len(json.dumps(payload).encode())
+            - (len(encoded) if file_bytes is not None and media_type and declared_name else 0)
+        )
+        if file_bytes:
+            estimate += 128000
+        reservation = uuid4()
+        if not self.budget.check_and_reserve(estimated_tokens=estimate, reservation=reservation):
+            record_security_event(
+                event_type="ai_budget_exhausted", outcome="throttled", route_class="openrouter"
+            )
+            record_ai_event(
+                task="extraction",
+                model=self.model or self.model_key,
+                prompt_version=self.prompt_version,
+                validation_outcome="budget_exhausted",
+                latency_ms=0.0,
+            )
+            raise ExtractionUnavailable("The daily AI extraction budget has been reached.")
+
+        breaker = CIRCUIT_BREAKERS.get("openrouter")
+        try:
+            breaker.before_call()
+        except CircuitOpenError as exc:
+            self.budget.record_actual(0, estimated_reserved=estimate, reservation=reservation)
+            record_ai_event(
+                task="extraction",
+                model=self.model or self.model_key,
+                prompt_version=self.prompt_version,
+                validation_outcome="circuit_open",
+                latency_ms=0.0,
+            )
+            raise ExtractionUnavailable("The extraction provider is temporarily paused.") from exc
+
         try:
             response = self._post_json(
                 "https://openrouter.ai/api/v1/chat/completions",
@@ -354,10 +375,17 @@ class OpenRouterExtractionProvider:
 
         breaker.record_success()
         usage = response.get("usage") if isinstance(response, dict) else None
-        tokens_in = int(usage.get("prompt_tokens", 0) or 0) if isinstance(usage, dict) else 0
-        tokens_out = int(usage.get("completion_tokens", 0) or 0) if isinstance(usage, dict) else 0
-        if tokens_in or tokens_out:
-            AI_TOKEN_BUDGET.record_actual(tokens_in + tokens_out, estimated_reserved=1500)
+
+        def usage_count(key: str) -> int:
+            value = usage.get(key) if isinstance(usage, dict) else None
+            return value if type(value) is int and value >= 0 else 0
+
+        tokens_in = usage_count("prompt_tokens")
+        tokens_out = usage_count("completion_tokens")
+        if tokens_in and tokens_out:
+            self.budget.record_actual(
+                tokens_in + tokens_out, estimated_reserved=estimate, reservation=reservation
+            )
 
         if not isinstance(parsed, dict) or set(parsed.keys()) - {"candidates"}:
             record_ai_event(
@@ -452,8 +480,14 @@ def build_extraction_provider(settings: Any) -> ExtractionProvider:
         and settings.extraction_provider == "openrouter"
         and settings.openrouter_api_key
     ):
-        AI_TOKEN_BUDGET.configure(getattr(settings, "ai_daily_token_budget", 2_000_000))
+        from memora.db.runtime import database_engine
+
+        if not settings.database_url:
+            raise ExtractionUnavailable("Shared budget accounting requires a database.")
         return OpenRouterExtractionProvider(
+            budget=PostgresBudget(
+                database_engine(settings.database_url), settings.ai_daily_token_budget
+            ),
             api_key=settings.openrouter_api_key.get_secret_value(),
             model=settings.openrouter_model or "",
             timeout_seconds=settings.openrouter_timeout_seconds,
