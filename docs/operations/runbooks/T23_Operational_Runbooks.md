@@ -11,7 +11,7 @@ answers, tokens, signed URLs, or database passwords during incident triage.
 1. Check `/health/live` and `/health/ready` (`503` on `/health/ready` indicates DB connectivity failure or pending deletion reconciliation).
 2. Inspect structured JSON logs filtered by `status_code >= 500` or `error_code` and follow `correlation_id` / `request_id`.
 3. Inspect `memora_db_operations_total{outcome="error"}` and `memora_db_pool_checked_out` to distinguish slow queries or pool saturation from upstream provider errors.
-4. Verify no long-running external HTTP calls are occurring inside open database transactions (Schema §14.2).
+4. Verify no long-running external HTTP calls are occurring inside open database transactions (Schema Â§14.2).
 5. If database restoration occurred, verify privacy deletion and upload expiry reconcilers completed before reopening traffic.
 
 ## 2. Dead-Letter Queue & Stuck Privacy Jobs
@@ -19,7 +19,7 @@ answers, tokens, signed URLs, or database passwords during incident triage.
 **Alerts:** `MemoraWorkerDeadLetteredJobs`, `MemoraWorkerPrivacyDeletionRetryStuck`, `MemoraWorkerQueueAgeHigh`
 
 1. Inspect `memora_worker_jobs_total` grouped by `job_type`, `state`, and `terminal_reason`.
-2. Query `background_jobs` using safe metadata only (`id`, `job_type`, `status`, `attempt_count`, `last_error_code`, `available_at`, `lease_expires_at`) — never dump user content.
+2. Query `background_jobs` using safe metadata only (`id`, `job_type`, `status`, `attempt_count`, `last_error_code`, `available_at`, `lease_expires_at`) â€” never dump user content.
 3. For `privacy.deletion` or `privacy.export` failures:
    * Check `supabase_auth` and `object_storage` circuit breaker states in logs (`event_type="circuit_breaker_open"`).
    * Confirm `MEMORA_SUPABASE_SERVICE_ROLE_KEY` and `MEMORA_OBJECT_STORAGE_*` credentials are valid.
@@ -45,12 +45,47 @@ answers, tokens, signed URLs, or database passwords during incident triage.
 **Alerts:** `MemoraSecurityRateLimitSpike`, `MemoraSecurityAuthDenialSpike`
 
 1. Inspect `memora_security_events_total` by `event_type`, `route_class`, and `limit_category` (never inspect raw JWTs or user content).
-2. If `rate_limited` spikes on `privacy_sensitive`, `ingestion_costly`, or `ip_unauthenticated`, verify Caddy/proxy IP forwarding and the ASGI server�s trusted proxy allowlist and confirm abusive IPs are blocked at the edge proxy.
+2. If `rate_limited` spikes on `privacy_sensitive`, `ingestion_costly`, or `ip_unauthenticated`, verify Caddy/proxy IP forwarding and the ASGI server's trusted proxy allowlist and confirm abusive IPs are blocked at the edge proxy.
 3. If `token_invalid` or `token_expired` spikes suddenly, verify Supabase JWKS reachability and clock skew.
-4. **Suspected secret leak or compromise:**
-   * Immediately rotate the affected secret in the platform secret manager (`MEMORA_DEVICE_ENCRYPTION_KEY`, `MEMORA_DEVICE_FINGERPRINT_KEY`, `MEMORA_INGESTION_ENCRYPTION_KEY`, `MEMORA_OPENROUTER_API_KEY`, `MEMORA_SUPABASE_SERVICE_ROLE_KEY`, or S3 keys).
-   * Restart API and worker containers so `Settings` reloads and validates the rotated secret.
-   * Verify `gitleaks`, `trivy`, and `pip-audit` pass before any follow-up deployment.
+4. **Suspected secret leak or compromise**
+   * Immediately isolate affected instances, revoke unauthorized access and notify
+     the incident lead. Record only version identifiers, timestamps, affected
+     services and aggregate counts in the restricted incident record.
+   * Revoke exposed provider credentials (OpenRouter, Supabase service role or S3)
+     and provision replacements through the provider and secret manager. Restart
+     affected consumers and verify access with a synthetic health check.
+   * For application keys follow the procedure below before restarting. Verify
+     secret and dependency scans before redeployment.
+
+### Application key recovery
+
+1. Pause affected writers, workers and retries. Preserve queued jobs and continue
+   deletion and expiry processing where safe. Escalate any blocked deadlines.
+   Disable normal access to compromised versions and restrict recovery to authorized
+   custodians. **Do not replace the only configured key and restart.** Readers
+   accept one key and cannot automatically recover earlier ciphertext.
+2. Inventory affected records and backups using metadata only.
+   - `MEMORA_INGESTION_ENCRYPTION_KEY` protects manual learning text including pending work.
+   - `MEMORA_DEVICE_ENCRYPTION_KEY` protects push tokens and underlies report description encryption.
+   - `MEMORA_DEVICE_FINGERPRINT_KEY` affects device identity and export link signatures.
+     The device encryption key is the fallback signing secret. Suspend affected
+     downloads and require fresh authorized links after rotation.
+3. Generate replacements in the secret manager. If protected records exist, stop
+   until the incident lead approves a separately reviewed recovery plan. There
+   is no automatic migration. Rehearse on synthetic records first. Cover
+   re-encryption with original record bindings, fingerprint rebuild without
+   duplicate registrations and backup recovery without restoring deleted data.
+   Never print plaintext or keys. If a key is unavailable, keep affected paths
+   closed and escalate recovery instead of discarding records.
+4. With writes paused, reconcile counts and verify readability of migrated records
+   before switching API and workers together. On mismatch stop the cutover and
+   return to the last consistent isolated checkpoint. Never reopen service with
+   a compromised key. Verify queued work, report access, device registration
+   and rejection of old signed links before resuming affected traffic.
+5. Record the decision and aggregate results. Retire old versions only after
+   recovery and backup checks under the existing retention policy.
+
+See [OWASP guidance on key rotation](https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#key-lifetimes-and-rotation).
 
 ## 5. Deployment prerequisites and recovery checks
 

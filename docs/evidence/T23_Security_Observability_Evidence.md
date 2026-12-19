@@ -206,7 +206,7 @@ working controls, operational evidence and reviewed runbooks for approval.
 The rehearsal below supports that review. The checks against the eventual
 staging deployment belong to T29.
 
-### Remaining T23 approval and closeout
+### Historical checklist before publication
 
 1. Once publication is authorized, include the first-incident fix and this
    evidence on PR #72. The published head is `a3c1013` with nine green checks.
@@ -242,3 +242,22 @@ network namespaces. Only synthetic events and fixtures were used.
 
 The temporary containers, isolated network, and scanner socket volume were
 removed. The rehearsal did not contact staging.
+
+### PR #72 re-review
+
+The [CI run for 07989a4](https://github.com/Kavee-ginty/Memora/actions/runs/50474641196)
+passed all nine checks after integration with develop. Candidate validation checks
+prohibited fields before restoring IDs from unique curriculum matches. The
+first-incident fixtures and local receiver rehearsal above cover all three alerts.
+
+[Runbook section 4](../operations/runbooks/T23_Operational_Runbooks.md#application-key-recovery)
+now separates provider revocation from application key recovery. Direct replacement
+would strand existing ciphertext. Recovery requires a reviewed migration before
+cutover when protected records exist. No live keys or records were changed.
+
+The tested development scope uses one ingress with aggregate IP and operation
+limits and per-process principal limits. This scope is accepted for development
+only. T28 should assess replica behavior before T29 verifies staging enforcement.
+The [PR review history](https://github.com/Kavee-ginty/Memora/pull/72) records
+reviewer identity, disposition and approval status. Earlier publication and
+review statuses above describe the original snapshots.
