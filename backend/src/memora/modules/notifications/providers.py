@@ -73,6 +73,13 @@ class NotificationProvider(Protocol):
     ) -> ProviderResult: ...  # pragma: no cover - protocol
 
 
+class DisabledNotificationProvider:
+    """No dispatch, no success receipt, no reminder allowance consumed."""
+
+    def send(self, payload: NotificationPayload, push_token: str) -> ProviderResult:
+        return ProviderResult(outcome=PROVIDER_OUTCOME_PERMANENT, reason_code="provider_disabled")
+
+
 class LoggingNotificationProvider:
     """Default provider: records the dispatch without external calls.
 
@@ -349,7 +356,7 @@ def build_provider(settings) -> NotificationProvider:  # noqa: ANN001 - Settings
     """Create the configured provider; fail fast on unusable configuration."""
 
     if not getattr(settings, "notifications_enabled", True):
-        return LoggingNotificationProvider()
+        return DisabledNotificationProvider()
     selection = settings.notification_provider
     if selection == "logging":
         return LoggingNotificationProvider()

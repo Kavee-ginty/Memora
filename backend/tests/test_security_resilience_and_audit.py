@@ -40,9 +40,9 @@ from memora.modules.notifications.constants import CATEGORY_MISSION_READY
 from memora.modules.notifications.payload import build_payload
 from memora.modules.notifications.providers import (
     PROVIDER_OUTCOME_RETRYABLE,
+    DisabledNotificationProvider,
     FcmNotificationProvider,
     FcmTransportError,
-    LoggingNotificationProvider,
     build_provider,
 )
 from memora.modules.privacy.provider import AuthProviderError, SupabaseAuthProvider
@@ -199,14 +199,19 @@ def test_fcm_outage_and_kill_switch_degrade_safely() -> None:
     assert res_open.outcome == PROVIDER_OUTCOME_RETRYABLE
     assert transport.calls == 5
 
-    # Notifications kill-switch degrades to logging provider.
+    # Disabled pushes must never consume a successful reminder allowance.
     disabled = Settings(
         _env_file=None,
         environment="local",
         notification_provider="fcm",
         notifications_enabled=False,
     )
-    assert isinstance(build_provider(disabled), LoggingNotificationProvider)
+    off = build_provider(disabled)
+    assert isinstance(off, DisabledNotificationProvider)
+    result = off.send(payload, "synthetic")
+    assert result.outcome == "permanent_failure"
+    assert result.reason_code == "provider_disabled"
+    assert transport.calls == 5
 
 
 def test_s3_and_supabase_breakers_fail_closed_when_open(monkeypatch: pytest.MonkeyPatch) -> None:
