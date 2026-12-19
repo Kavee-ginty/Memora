@@ -300,7 +300,10 @@ class _PathPreviewBodyState extends State<_PathPreviewBody> {
               ],
               if (_state.isRefreshing) ...<Widget>[
                 const SizedBox(height: MemoraSpacing.space12),
-                const LinearProgressIndicator(color: MemoraColors.brandBlue),
+                const LinearProgressIndicator(
+                  color: MemoraColors.actionText,
+                  backgroundColor: MemoraColors.progressTrack,
+                ),
               ],
               const SizedBox(height: MemoraSpacing.space24),
               Text('First concepts', style: MemoraTypography.cardTitle),

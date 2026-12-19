@@ -198,7 +198,7 @@ class _RetainedCategory extends StatelessWidget {
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.only(top: MemoraSpacing.space4),
-            child: Icon(icon, size: 18, color: MemoraColors.brandBlue),
+            child: Icon(icon, size: 18, color: MemoraColors.actionText),
           ),
           const SizedBox(width: MemoraSpacing.space8),
           Expanded(child: Text(label, style: MemoraTypography.body)),
@@ -224,7 +224,7 @@ class _PendingRequestCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MemoraCard(
-      borderColor: MemoraColors.brandPrimary,
+      borderColor: MemoraColors.actionText,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -275,7 +275,7 @@ class _PrivacyActionCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(icon, color: MemoraColors.brandBlue, size: 24),
+              Icon(icon, color: MemoraColors.actionText, size: 24),
               const SizedBox(width: MemoraSpacing.space12),
               Expanded(child: Text(title, style: MemoraTypography.cardTitle)),
             ],

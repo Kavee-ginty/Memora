@@ -222,7 +222,7 @@ class _PrivacyDeleteScreenState extends ConsumerState<PrivacyDeleteScreen> {
                         },
                   controlAffinity: ListTileControlAffinity.leading,
                   contentPadding: EdgeInsets.zero,
-                  activeColor: MemoraColors.brandPrimary,
+                  activeColor: MemoraColors.actionText,
                   title: Text(
                     'I understand that my account and learning data will be '
                     'permanently deleted and that deletion cannot be undone '

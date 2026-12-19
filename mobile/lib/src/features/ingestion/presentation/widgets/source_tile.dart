@@ -49,7 +49,7 @@ class SourceTile extends StatelessWidget {
                   _iconFor(source.mediaType),
                   color: isProblem
                       ? MemoraColors.feedbackCritical
-                      : MemoraColors.brandBlue,
+                      : MemoraColors.actionText,
                 ),
               ),
               const SizedBox(width: MemoraSpacing.space12),
@@ -76,7 +76,7 @@ class SourceTile extends StatelessWidget {
                   onPressed: onRetry,
                   tooltip: 'Retry ${source.name}',
                   icon: const Icon(Icons.refresh),
-                  color: MemoraColors.brandBlue,
+                  color: MemoraColors.actionText,
                 ),
               if (onRemove != null)
                 IconButton(
@@ -93,8 +93,8 @@ class SourceTile extends StatelessWidget {
               value: source.progress,
               minHeight: 6,
               borderRadius: MemoraRadii.pill,
-              color: MemoraColors.brandBlue,
-              backgroundColor: MemoraColors.surfaceOcean,
+              color: MemoraColors.actionText,
+              backgroundColor: MemoraColors.progressTrack,
               semanticsLabel: 'Uploading ${source.name}',
               semanticsValue: '${(source.progress * 100).round()} percent',
             ),

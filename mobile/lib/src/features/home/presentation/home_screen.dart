@@ -12,6 +12,7 @@ import '../../../design_system/components/app_header.dart';
 import '../../../design_system/components/button.dart';
 import '../../../design_system/components/card.dart';
 import '../../../design_system/components/mora.dart';
+import '../../../design_system/components/skeleton.dart';
 import '../../../design_system/tokens/colors.dart';
 import '../../../design_system/tokens/radii.dart';
 import '../../../design_system/tokens/spacing.dart';
@@ -51,6 +52,7 @@ class HomeScreen extends ConsumerWidget {
       backgroundColor: MemoraColors.surfaceSoft,
       appBar: MemoraHeader.root(
         title: 'Memora',
+        headingOnTitle: true,
         streakDays: streakDays,
         onMenuPressed: () => context.go(AppRoutes.profile),
         onProfilePressed: () => context.go(AppRoutes.profile),
@@ -79,7 +81,7 @@ class HomeScreen extends ConsumerWidget {
                     children: [
                       const Icon(
                         Icons.sync,
-                        color: Color(0xFF0072B2),
+                        color: MemoraColors.actionText,
                         size: 20,
                       ),
                       const SizedBox(width: MemoraSpacing.space8),
@@ -87,7 +89,7 @@ class HomeScreen extends ConsumerWidget {
                         child: Text(
                           '${pendingUpdates.length} learning update(s) currently processing.',
                           style: MemoraTypography.metadata.copyWith(
-                            color: const Color(0xFF102A43),
+                            color: MemoraColors.textPrimary,
                           ),
                         ),
                       ),
@@ -111,7 +113,12 @@ class HomeScreen extends ConsumerWidget {
                   _HomeReef(home: home, data: bootstrap),
                 ],
               ] else if (read != null && read.isLoading) ...[
-                const Text('Loading today’s mission…'),
+                const MemoraSkeleton(height: 140),
+                const SizedBox(height: MemoraSpacing.space8),
+                Semantics(
+                  liveRegion: true,
+                  child: const Text('Loading today’s mission…'),
+                ),
               ] else if (activeMission != null) ...[
                 _buildActiveMissionHero(context, activeMission),
               ] else if (!hasSubjects) ...[
@@ -142,7 +149,10 @@ class HomeScreen extends ConsumerWidget {
                       child: ListTile(
                         leading: const CircleAvatar(
                           backgroundColor: Color(0xFFE5F1FC),
-                          child: Icon(Icons.school, color: Color(0xFF0072B2)),
+                          child: Icon(
+                            Icons.school,
+                            color: MemoraColors.actionText,
+                          ),
                         ),
                         title: Text(
                           subject.name,
@@ -198,8 +208,8 @@ class HomeScreen extends ConsumerWidget {
                   style: const TextStyle(
                     fontFamily: 'Exo',
                     fontWeight: FontWeight.w700,
-                    fontSize: 11,
-                    color: Color(0xFF0072B2),
+                    fontSize: 12,
+                    color: MemoraColors.actionText,
                   ),
                 ),
               ),
@@ -263,7 +273,7 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: MemoraSpacing.space24),
           MemoraButton(
-            label: 'Add Learning Material',
+            label: 'Add learning material',
             icon: const Icon(Icons.add),
             onPressed: () => context.go(AppRoutes.learning),
           ),
@@ -284,7 +294,7 @@ class HomeScreen extends ConsumerWidget {
               fontFamily: 'Exo',
               fontWeight: FontWeight.w700,
               fontSize: 13,
-              color: Color(0xFF0072B2),
+              color: MemoraColors.actionText,
             ),
           ),
           const SizedBox(height: MemoraSpacing.space8),
@@ -307,7 +317,7 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: MemoraSpacing.space8),
           ],
           MemoraButton(
-            label: 'Add Learning Material',
+            label: 'Add learning material',
             icon: const Icon(Icons.add),
             onPressed: () => context.go(AppRoutes.learning),
           ),
