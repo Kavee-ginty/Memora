@@ -65,13 +65,13 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T30 | Pilot fixes and release candidate | Blocked | - | 5 | T29 | `task/T30-release-candidate` | Repository-wide |
 | T31 | Production pilot launch | Blocked | - | 2 | T30 | `task/T31-pilot-launch` | Release operations |
 | T32 | OpenRouter gateway and structured outputs | **Done** | Ginodh | 4 | T09, T20, T23 | `task/T32-ai-gateway` | Backend AI |
-| T33 | LangGraph worker and checkpoints | **In Progress** | Ginodh | 4 | T09, T20, T32 | `task/T33-langgraph-worker` | Worker |
+| T33 | LangGraph worker and checkpoints | **Done** | Ginodh | 4 | T09, T20, T32 | `task/T33-langgraph-worker` | Worker |
 | T34 | Secure document parsing and OCR | **Ready** | - | 6 | T09, T20, T23 | `task/T34-document-parsing` | Ingestion |
 | T35 | Private embeddings and vector indexing | **Ready** | - | 5 | T04, T08, T12, T23, T24 | `task/T35-private-embeddings` | Data and ML |
 | T36 | Hybrid retrieval and curriculum resolution | Blocked | - | 6 | T08, T24, T35 | `task/T36-curriculum-retrieval` | Knowledge retrieval |
 | T37 | Ingestion and verification graph | Blocked | - | 7 | T10, T11, T33, T34, T36 | `task/T37-ingestion-graph` | Ingestion and memory |
 | T38 | Grounded fallback question generation | Blocked | - | 8 | T12, T13, T24, T33, T36 | `task/T38-question-generation` | Assessment |
-| T39 | Semantic short-answer evaluation | Blocked | - | 5 | T12, T13, T33 | `task/T39-semantic-grading` | Grading |
+| T39 | Semantic short-answer evaluation | **Ready** | - | 5 | T12, T13, T33 | `task/T39-semantic-grading` | Grading |
 | T40 | Grounded feedback and explanations | Blocked | - | 4 | T11, T13, T14, T33, T36 | `task/T40-grounded-explanations` | Learning feedback |
 | T41 | LangSmith tracing and AI evaluation | **Ready** | - | 5 | T23, T24, T32 | `task/T41-ai-evaluations` | AI quality |
 | T42 | AI pipeline integration and failure testing | Blocked | - | 5 | T22, T25, T37, T38, T39, T40, T41 | `task/T42-ai-integration` | Integration and QA |
@@ -427,7 +427,7 @@ T28-T31 remain Blocked. T29 still requires T26 and T28.
 T10 ([PR #50](https://github.com/Kavee-ginty/Memora/pull/50)) and
 T19 ([PR #55](https://github.com/Kavee-ginty/Memora/pull/55)) are Done.
 All eight T26A dependencies are complete. T42 gates only T26B within T26.
-T32 is Done after [PR #78](https://github.com/Kavee-ginty/Memora/pull/78). T33 (Ginodh) is In Progress. T34, T35 and T41 are Ready. T36-T40 and T42 remain Blocked. T28 still depends on T26.
+T32 is Done after [PR #78](https://github.com/Kavee-ginty/Memora/pull/78). T33 is Done after [PR #80](https://github.com/Kavee-ginty/Memora/pull/80). T34, T35, T39 and T41 are Ready. T36-T38, T40 and T42 remain Blocked. T28 still depends on T26.
 
 T22 completed in [PR #66](https://github.com/Kavee-ginty/Memora/pull/66)
 at [0f1edb2](https://github.com/Kavee-ginty/Memora/commit/0f1edb21e6625826ade4c6c83e8a89e8972027fc).
