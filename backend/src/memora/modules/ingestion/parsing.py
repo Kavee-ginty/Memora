@@ -539,15 +539,16 @@ def parse_document(
                     "correct_input",
                 )
 
-            extracted_texts = _extract_pdf_page_texts(payload)
+            extracted_texts = _extract_pdf_page_texts(payload, page_count)
+            doc_derivative_id = tracker.register()
             for page_num in range(1, page_count + 1):
-                derivative_id = tracker.register()
                 raw_text = (
                     extracted_texts[page_num - 1] if page_num - 1 < len(extracted_texts) else ""
                 )
                 is_scanned = not bool(raw_text)
 
                 if is_scanned:
+                    derivative_id = tracker.register()
                     ocr_res = ocr.extract_text(
                         payload=payload,
                         media_type=detected,
@@ -567,7 +568,7 @@ def parse_document(
                     regions = _build_regions_from_text(
                         text=raw_text,
                         page_number=page_num,
-                        derivative_id=derivative_id,
+                        derivative_id=doc_derivative_id,
                         base_confidence=0.92,
                         from_ocr=False,
                         is_handwritten=False,
