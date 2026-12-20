@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:memora_api_client/memora_api_client.dart';
 
+import '../../../routing/route_guard.dart' show isCanonicalUuid;
 import '../../auth/application/session_controller.dart';
 import '../../auth/data/secure_auth_storage.dart';
 import '../../common/ids.dart';
@@ -72,6 +73,8 @@ class MissionState {
   );
 }
 
+class _PreviousMissionEnded implements Exception {}
+
 class MissionController extends StateNotifier<MissionState> {
   MissionController(this.access, this.api, this.storage)
     : super(const MissionState());
@@ -81,7 +84,7 @@ class MissionController extends StateNotifier<MissionState> {
   late final _cache = MissionCache(storage, access.account, access.owner);
   String get id => access.id;
 
-  Map<String, dynamic> _decode(String raw) {
+  Map<String, dynamic> _decode(String raw, {bool currentOnly = true}) {
     final record = jsonDecode(raw);
     if (record is! Map<String, dynamic>) {
       throw const FormatException('Invalid pending answer');
@@ -91,7 +94,8 @@ class MissionController extends StateNotifier<MissionState> {
             (record['schema'] != 1 || record['offline'] is! bool)) ||
         (!record.containsKey('schema') && record.containsKey('offline')) ||
         record['owner'] != access.owner ||
-        record['mission'] != id ||
+        record['mission'] is! String ||
+        (currentOnly && record['mission'] != id) ||
         record['operation'] is! String ||
         record['item'] is! String ||
         record['version'] is! String ||
@@ -160,6 +164,12 @@ class MissionController extends StateNotifier<MissionState> {
     } catch (error) {
       if (!mounted) return;
       _resumeRetry = state.pending && _disconnected(error);
+      if (error is _PreviousMissionEnded) {
+        state = const MissionState(
+          message: 'The previous mission ended before we could confirm your pending answer. Retry to open this mission.',
+        );
+        return;
+      }
       if (error is FormatException) {
         state = const MissionState(
           message:
@@ -230,26 +240,62 @@ class MissionController extends StateNotifier<MissionState> {
     }.contains(status)) {
       throw StateError('Unknown mission state');
     }
-    if (status != MissionSummaryStatusEnum.started) {
-      await _cache.clear();
-      if (!mounted) return;
-    }
     if (status == MissionSummaryStatusEnum.completed) {
-      await _results();
-      return;
-    }
-    if (status == MissionSummaryStatusEnum.expired ||
-        status == MissionSummaryStatusEnum.abandoned) {
-      state = MissionState(
-        manifest: m,
-        message: 'This mission has ended. Return Home for today’s mission.',
-      );
+      await _cache.clear();
+      if (mounted) await _results();
       return;
     }
     final saved = await storage.readPendingMission(access.account);
     if (!mounted) return;
-    if (saved != null) {
-      final record = _decode(saved);
+    var record = saved == null ? null : _decode(saved, currentOnly: false);
+    if (status == MissionSummaryStatusEnum.expired ||
+        status == MissionSummaryStatusEnum.abandoned) {
+      final pending = saved != null && record?['mission'] == id;
+      if (pending) {
+        await _acknowledge(saved);
+      } else if (saved == null) {
+        await _cache.clear();
+      }
+      if (!mounted) return;
+      state = MissionState(
+        manifest: m,
+        message: pending
+            ? 'This mission ended before we could confirm your pending answer. Return Home for today’s mission.'
+            : 'This mission has ended. Return Home for today’s mission.',
+      );
+      return;
+    }
+    // The pending slot is account-wide. Never replay another mission's
+    // answer here, or release it based on the device clock alone.
+    if (saved != null && record != null) {
+      final previousId = record['mission'] as String;
+      if (previousId != id) {
+        if (!isCanonicalUuid(previousId)) {
+          throw const FormatException('Invalid pending mission');
+        }
+        final previous = (await api.getMission(previousId)).mission;
+        if (!mounted) return;
+        if (previous.id != previousId ||
+            !{
+              MissionSummaryStatusEnum.expired,
+              MissionSummaryStatusEnum.abandoned,
+              MissionSummaryStatusEnum.completed,
+            }.contains(previous.status)) {
+          throw const FormatException('Unresolved pending mission');
+        }
+        await _acknowledge(saved);
+        if (!mounted) return;
+        if (previous.status != MissionSummaryStatusEnum.completed) {
+          throw _PreviousMissionEnded();
+        }
+        record = null;
+      }
+    }
+    if (status != MissionSummaryStatusEnum.started) {
+      await _cache.clear();
+      if (!mounted) return;
+    }
+    if (saved != null && record != null) {
       final item = await _item(record['item'] as String);
       if (!mounted) return;
       if (item.question.questionVersionId != record['version']) {
