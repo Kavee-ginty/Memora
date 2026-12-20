@@ -46,6 +46,7 @@ const answer = {
 const time = '2026-10-28T10:00:00Z';
 
 class Server {
+  String? previousStatus;
   String status = 'planned',
       type = 'single_choice',
       outcome = 'recalled',
@@ -256,7 +257,9 @@ class Server {
       };
     }
     return {
-      'mission': summary,
+      'mission': path.endsWith('/$second') && previousStatus != null
+          ? {...summary, 'id': second, 'status': previousStatus}
+          : summary,
       'items': [
         {...item, 'question_type': type},
       ],
@@ -821,6 +824,60 @@ void main() {
     expect(server.requests.last.data['client_operation_id'], second);
     expect(server.requests.last.data['offline_submission'], false);
     expect(await server.storage.readPendingMission(access.account), isNull);
+  });
+
+  for (final status in ['expired', 'abandoned']) {
+    test(
+      'restart releases the pending answer for an $status mission',
+      () async {
+        final server = Server();
+        final first = server.controller();
+        await first.start();
+        server.offline = true;
+        await first.submit(answer);
+        expect(first.state.pending, isTrue);
+        first.dispose();
+        server.offline = false;
+        server.status = status;
+        final restored = server.controller();
+        await restored.load(reconcile: true);
+        expect(restored.state.ended, isTrue);
+        expect(restored.state.message, contains('pending answer'));
+        expect(await server.storage.readPendingMission(access.account), isNull);
+        expect(
+          server.requests.where((r) => r.path.endsWith('/attempts')),
+          hasLength(1),
+        );
+      },
+    );
+  }
+
+  test('another mission waits for authoritative closure before replacing an answer', () async {
+    final server = Server()..previousStatus = 'started';
+    final raw = jsonEncode({
+      'mission': second,
+      'owner': access.owner,
+      'item': itemId,
+      'version': version,
+      'time': time,
+      'operation': version,
+      'response': answer,
+    });
+    await server.storage.savePendingMission(access.account, raw);
+    final flow = server.controller();
+    await flow.load();
+    expect(await server.storage.readPendingMission(access.account), raw);
+    expect(flow.state.manifest, isNull);
+    server.previousStatus = 'expired';
+    await flow.retry();
+    expect(flow.state.message, contains('pending answer'));
+    expect(await server.storage.readPendingMission(access.account), isNull);
+    expect(server.requests.every((r) => r.method == 'GET'), isTrue);
+    await flow.retry();
+    expect(flow.state.manifest?.mission.id, missionId);
+    await flow.start();
+    await flow.submit(answer);
+    expect(flow.state.feedback, isNotNull);
   });
 
   test('incompatible pending records are preserved without posting', () async {
