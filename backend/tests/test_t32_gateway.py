@@ -413,3 +413,46 @@ def test_transport_caps_body_and_rejects_duplicate_fields(monkeypatch):
         with pytest.raises(GatewayRejected):
             extract(provider_for(model_gateway._post_json))
         response.read.assert_called_with(256 * 1024 + 1)
+
+
+@pytest.mark.parametrize(
+    "partial", [b"HTTP/1.1 200 OK\r\n", b"HTTP/1.1 200 OK\r\nContent-Length: 200\r\n\r\n{"]
+)
+@pytest.mark.parametrize("drip", [False, True])
+def test_transport_interrupts_slow_response(monkeypatch, partial, drip):
+    import socket
+    import threading
+    import time
+
+    from memora.core import model_gateway
+
+    client, server = socket.socketpair()
+    with client, server:
+        client.settimeout(3)
+        server.sendall(partial)
+        monkeypatch.setattr(
+            model_gateway.http.client.HTTPSConnection,
+            "connect",
+            lambda connection: setattr(connection, "sock", client),
+        )
+        stop = threading.Event()
+
+        def trickle():
+            for _ in range(60 if drip else 0):
+                if stop.wait(0.05):
+                    return
+                try:
+                    server.sendall(b" ")
+                except OSError:
+                    return
+
+        sender = threading.Thread(target=trickle)
+        sender.start()
+        try:
+            started = time.monotonic()
+            with pytest.raises(TimeoutError):
+                model_gateway._post_json(model_gateway._ENDPOINT, {}, "synthetic", 0.2)
+            assert time.monotonic() - started < 1
+        finally:
+            stop.set()
+            sender.join()
