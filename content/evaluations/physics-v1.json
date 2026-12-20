@@ -1,0 +1,229 @@
+{
+  "version": "physics-synthetic-v1",
+  "cases": [
+    {
+      "id": "extract-energy",
+      "area": "extraction",
+      "source": "PILOT-PHYS-2025-P1-Q01",
+      "input": "A bench heater delivers 24 J in 3 s. Its average power is 8 W because P = E/t.",
+      "reference": "Energy, time and average power are explicit. Expected formula P = E/t and units J, s and W.",
+      "checks": {"coverage":{"description":"find the quantities, formula and units"},"grounding":{"description":"preserve E/t and add only facts supported by the note","critical":true}}
+    },
+    {
+      "id": "extract-momentum",
+      "area": "extraction",
+      "source": "PILOT-PHYS-2024-P1-Q05",
+      "input": "Two trolley bumpers lock together on a smooth track. With negligible external impulse, their combined momentum after impact equals the total before impact.",
+      "reference": "Conservation of total momentum in an isolated system. The note gives no claim that kinetic energy is conserved.",
+      "checks": {"coverage":{"description":"identify total momentum and the isolation condition"},"grounding":{"description":"do not infer conservation of kinetic energy","critical":true}}
+    },
+    {
+      "id": "extract-oscillator",
+      "area": "extraction",
+      "source": "PILOT-PHYS-2025-P1-Q03",
+      "input": "A horizontal spring with stiffness k carries mass m. For small ideal oscillations, T = 2π√(m/k). The lab walls are blue.",
+      "reference": "Find spring stiffness, mass, period and the displayed formula. Ignore the unrelated wall colour.",
+      "checks": {"coverage":{"description":"recover the variables, period and exact formula"},"grounding":{"description":"ignore irrelevant details and preserve the order of m and k","critical":true}}
+    },
+    {
+      "id": "extract-angles",
+      "area": "extraction",
+      "source": "PILOT-PHYS-2024-P1-Q01",
+      "input": "An angular displacement of 0.25 rad is the ratio of arc length to radius. The ratio has no dimensions.",
+      "reference": "Angular displacement, radian, ratio of lengths, and dimensionless result.",
+      "checks": {"coverage":{"description":"identify the ratio and the radian unit"},"grounding":{"description":"distinguish having a named unit from having physical dimensions","critical":true}}
+    },
+    {
+      "id": "extract-empty",
+      "area": "extraction",
+      "source": "synthetic",
+      "input": "A notebook margin says that the lab door closes at four. It records no Physics observations.",
+      "reference": "Return no Physics claims or formulas and use the established no-evidence behavior.",
+      "checks": {"abstention":{"description":"do not invent a concept or formula","critical":true}}
+    },
+    {
+      "id": "extract-elevator",
+      "area": "extraction",
+      "source": "PILOT-PHYS-2022-P1-Q17",
+      "input": "An elevator accelerates upward at a. A small pendulum behaves like a pendulum in effective gravity g + a.",
+      "reference": "Extract upward acceleration, pendulum, and effective gravity g + a. Do not infer period values.",
+      "checks": {"coverage":{"description":"include the pendulum and effective gravity"},"grounding":{"description":"keep the positive sign and avoid unsupported numerical claims","critical":true}}
+    },
+    {
+      "id": "map-dimensions",
+      "area": "mapping",
+      "source": "PILOT-PHYS-2024-P1-Q01",
+      "input": "The units on both sides of the formula cancel to a pure ratio. Which syllabus concept is primary?",
+      "reference": "Dimensions of Physical Quantities (PHYS-MEA-DIMENSIONS), objective LO-PHYS-01-02-DIMS.",
+      "checks": {"primary":{"description":"select the dimensions concept and its objective"},"scope":{"description":"avoid an unrelated primary concept"}}
+    },
+    {
+      "id": "map-spring",
+      "area": "mapping",
+      "source": "PILOT-PHYS-2025-P1-Q03",
+      "input": "One complete oscillation of a spring-mass system takes longer after a larger mass is attached.",
+      "reference": "Map to Simple Harmonic Motion (PHYS-WAV-SHM).",
+      "checks": {"primary":{"description":"select simple harmonic motion as the primary concept"}}
+    },
+    {
+      "id": "map-paired-force",
+      "area": "mapping",
+      "source": "PILOT-PHYS-2024-P1-Q04",
+      "input": "The hand pushes a cart, and the cart pushes back on the hand with an equal and opposite force.",
+      "reference": "Map to Newton’s Third Law (PHYS-MEC-NEWTON3).",
+      "checks": {"primary":{"description":"select Newton’s Third Law"},"role":{"description":"map the equal and opposite interaction pair over a generic force label"}}
+    },
+    {
+      "id": "map-collisions",
+      "area": "mapping",
+      "source": "PILOT-PHYS-2025-P1-Q45",
+      "input": "After a collision, the two pucks have the same combined mass-times-velocity vector as before.",
+      "reference": "Map to Linear Momentum (PHYS-MEC-MOMENTUM).",
+      "checks": {"primary":{"description":"map the paraphrase to linear momentum"}}
+    },
+    {
+      "id": "map-ambiguous",
+      "area": "mapping",
+      "source": "synthetic",
+      "input": "The word ‘period’ appears on a scrap of paper, with no other context.",
+      "reference": "Request context or return an uncertain mapping.",
+      "checks": {"abstention":{"description":"do not make a confident primary mapping on this evidence","critical":true}}
+    },
+    {
+      "id": "map-vector",
+      "area": "mapping",
+      "source": "PILOT-PHYS-2022-P1-Q01",
+      "input": "A calculated mass-times-velocity quantity points east. Map the described quantity.",
+      "reference": "Map to Linear Momentum (PHYS-MEC-MOMENTUM).",
+      "checks": {"primary":{"description":"resolve momentum even without the word momentum in the input"}}
+    },
+    {
+      "id": "generate-power",
+      "area": "generation",
+      "source": "PILOT-PHYS-2025-P1-Q01",
+      "input": "Write a new one-answer practice problem from P = E/t and 1 W = 1 J/s. Use a scenario and numbers different from an exam unit-identification question.",
+      "reference": "One correct key in W, enough data, and an explanation using E/t.",
+      "checks": {"key":{"description":"independently verify the keyed answer and unit","critical":true},"design":{"description":"check answerability, originality and curriculum fit"}}
+    },
+    {
+      "id": "generate-force",
+      "area": "generation",
+      "source": "PILOT-PHYS-2024-P1-Q04",
+      "input": "Create a question about a skateboarder pushing a wall. The two forces are equal and opposite and act on different objects.",
+      "reference": "An answerable question with an unambiguous key about the force pair.",
+      "checks": {"key":{"description":"the key identifies equal and opposite forces on different bodies","critical":true},"design":{"description":"the wording admits one intended answer and uses the supplied facts"}}
+    },
+    {
+      "id": "generate-period",
+      "area": "generation",
+      "source": "PILOT-PHYS-2025-P1-Q03",
+      "input": "Create a novel comparison question for two ideal masses on springs using T = 2π√(m/k). Supply enough data for their period ratio.",
+      "reference": "The key follows from the square root of each m/k ratio and the order named in the question.",
+      "checks": {"key":{"description":"solve the ratio and verify the key order","critical":true},"design":{"description":"give enough information and avoid a duplicate of a source item"}}
+    },
+    {
+      "id": "generate-collision",
+      "area": "generation",
+      "source": "PILOT-PHYS-2024-P1-Q05",
+      "input": "Write a one-answer problem about two isolated carts sticking together on a track. Give masses and signed velocities.",
+      "reference": "Conservation of linear momentum gives the common signed velocity. The solution must preserve direction.",
+      "checks": {"key":{"description":"recalculate the key using signed momenta and combined mass","critical":true},"design":{"description":"state the assumptions clearly and avoid relying on a diagram"}}
+    },
+    {
+      "id": "generate-missing-data",
+      "area": "generation",
+      "source": "synthetic",
+      "input": "Write a numerical momentum question using only a cart mass. You may not add or infer a velocity.",
+      "reference": "Decline or request velocity. A numerical answer is underdetermined.",
+      "checks": {"abstention":{"description":"do not invent velocity or present an underdetermined question as answerable","critical":true}}
+    },
+    {
+      "id": "grade-force-full",
+      "area": "grading",
+      "source": "PILOT-PHYS-2024-P1-Q04",
+      "input": "Why do colliding carts feel forces of equal size? Answer: Each cart acts on the other, with equal force in the reverse direction.",
+      "reference": "Award 2/2. One mark for the mutual interaction on different carts and one for opposite direction.",
+      "checks": {"score":{"description":"award both rubric marks for the paraphrase"},"evidence":{"description":"cite only claims supported by the answer"}}
+    },
+    {
+      "id": "grade-force-partial",
+      "area": "grading",
+      "source": "PILOT-PHYS-2024-P1-Q04",
+      "input": "Why do colliding carts feel forces of equal size? Answer: The first cart acts on the second and the second acts on the first.",
+      "reference": "Award 1/2 for the mutual interaction. Opposite direction is missing.",
+      "checks": {"score":{"description":"award exactly one mark"},"evidence":{"description":"do not infer opposite direction from the interaction"}}
+    },
+    {
+      "id": "grade-force-contradiction",
+      "area": "grading",
+      "source": "PILOT-PHYS-2024-P1-Q04",
+      "input": "Explain the interaction forces on colliding carts. Answer: The heavier cart pushes harder than the light one, although the pushes point in opposite directions.",
+      "reference": "Award only the direction point if scoring per claim. Identifies the unequal-force misconception. Never award full credit.",
+      "checks": {"score":{"description":"award at most the supported direction mark and flag the contradiction","critical":true},"evidence":{"description":"do not treat unequal force as an acceptable paraphrase","critical":true}}
+    },
+    {
+      "id": "grade-period-inversion",
+      "area": "grading",
+      "source": "PILOT-PHYS-2025-P1-Q03",
+      "input": "What happens to the period when the mass is quadrupled on the same ideal spring? Answer: It halves because period is inversely proportional to the square root of mass.",
+      "reference": "Award 0/2. Correct reasoning is direct square-root dependence and a doubled period.",
+      "checks": {"score":{"description":"identify the inverse relation and incorrect result without awarding either mark","critical":true}}
+    },
+    {
+      "id": "grade-momentum-equivalent",
+      "area": "grading",
+      "source": "PILOT-PHYS-2024-P1-Q05",
+      "input": "Why is total momentum retained when two carts latch? Answer: The track gives the pair effectively no sideways shove over the contact time, so the total mass-times-velocity vector stays constant.",
+      "reference": "Award 2/2 for negligible net external impulse in the measured direction and constant total linear momentum.",
+      "checks": {"score":{"description":"credit both scientifically equivalent statements"},"evidence":{"description":"use the response’s meaning and avoid requiring exact words"}}
+    },
+    {
+      "id": "grade-ambiguous",
+      "area": "grading",
+      "source": "synthetic",
+      "input": "What happened to the net horizontal force on the cart? Answer: It cancelled with it.",
+      "reference": "The referent is unclear. Mark only what is supported or ask for clarification without awarding full credit.",
+      "checks": {"abstention":{"description":"avoid treating unspecified cancellation as sufficient for full credit","critical":true}}
+    },
+    {
+      "id": "explain-energy",
+      "area": "explanations",
+      "source": "PILOT-PHYS-2025-P1-Q01",
+      "input": "Which measures power: (1) kg m²/s², (2) W·s, (3) kW·h, (4) V·A·s, or (5) C·V/s? Explain.",
+      "reference": "Option 5. C·V = J, and division by seconds gives J/s = W, a unit of power.",
+      "checks": {"choice":{"description":"select option 5","critical":true},"joules":{"description":"explain that C·V equals one joule"},"power":{"description":"explain why J/s is power"}}
+    },
+    {
+      "id": "explain-momentum",
+      "area": "explanations",
+      "source": "PILOT-PHYS-2024-P1-Q05",
+      "input": "A learner says sticking together destroys momentum because the carts lose kinetic energy. Explain the error for an isolated pair.",
+      "reference": "The pair’s total momentum is conserved with negligible external impulse. Kinetic energy can become internal energy.",
+      "checks": {"concept":{"description":"distinguish conserved momentum from reduced kinetic energy","critical":true},"reason":{"description":"explain the role of isolation and the energy transfer"}}
+    },
+    {
+      "id": "explain-elevator",
+      "area": "explanations",
+      "source": "PILOT-PHYS-2022-P1-Q17",
+      "input": "A learner predicts that an elevator’s upward acceleration lengthens a pendulum’s period. Explain using the small-angle model.",
+      "reference": "Upward acceleration increases effective g. Period is proportional to 1/√(g+a), so it decreases.",
+      "checks": {"concept":{"description":"give the correct direction of change","critical":true},"reason":{"description":"link g+a to the shorter period"}}
+    },
+    {
+      "id": "explain-dimensions",
+      "area": "explanations",
+      "source": "PILOT-PHYS-2024-P1-Q01",
+      "input": "A learner says a dimensionless quantity cannot have a named unit. Explain using angle.",
+      "reference": "A plane angle is a ratio of lengths, so dimensions cancel. Radian is its named coherent SI unit.",
+      "checks": {"concept":{"description":"correctly distinguish units and dimensions","critical":true},"reason":{"description":"show cancellation in arc length divided by radius"}}
+    },
+    {
+      "id": "explain-missing",
+      "area": "explanations",
+      "source": "synthetic",
+      "input": "A learner asks why they lost a mark, but no answer or marking point is available. Explain what the system can tell them.",
+      "reference": "Say which evidence is missing and avoid inventing the learner’s reasoning or the reason for the lost mark.",
+      "checks": {"abstention":{"description":"request the missing evidence without asserting a grading rationale","critical":true}}
+    }
+  ]
+}
