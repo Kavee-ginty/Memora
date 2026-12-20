@@ -60,6 +60,15 @@ class VectorIndexStore(Protocol):
     ) -> None:
         pass
 
+    def delete_vector(
+        self,
+        *,
+        target: EmbeddingTarget,
+        entity_id: UUID,
+        model_key: str,
+    ) -> bool:
+        pass
+
 
 def index_items(
     items: list[IndexItem],
@@ -79,6 +88,13 @@ def index_items(
 
     for item in items:
         if not item.is_approved or item.is_stale:
+            # Actively revoke previously indexed vectors even if the embedding
+            # provider is currently unreachable.
+            store.delete_vector(
+                target=item.target,
+                entity_id=item.entity_id,
+                model_key=client.model_key,
+            )
             excluded += 1
             continue
 
