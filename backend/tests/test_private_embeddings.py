@@ -14,6 +14,7 @@ from memora.modules.embeddings import (
     MAX_PRIVATE_FRAGMENT_CHARS,
     EmbeddingAccessError,
     EmbeddingConfigError,
+    EmbeddingModelMismatchError,
     EmbeddingTarget,
     EmbeddingValidationError,
     IndexItem,
@@ -24,9 +25,15 @@ from memora.modules.embeddings import (
 
 
 class _StubTransport:
-    def __init__(self, status: int = 200, vector: list[float] | None = None) -> None:
+    def __init__(
+        self,
+        status: int = 200,
+        vector: list[float] | None = None,
+        model: str | None = DEFAULT_MODEL_KEY,
+    ) -> None:
         self.status = status
         self.vector = vector if vector is not None else [0.01] * EMBEDDING_DIMENSIONS
+        self.model = model
         self.calls: list[dict[str, Any]] = []
 
     def post(
@@ -38,7 +45,10 @@ class _StubTransport:
         timeout: float,
     ) -> tuple[int, dict[str, Any]]:
         self.calls.append({"url": url, "headers": headers, "body": json_body, "timeout": timeout})
-        return self.status, {"data": [{"embedding": self.vector}]}
+        body: dict[str, Any] = {"data": [{"embedding": self.vector}]}
+        if self.model is not None:
+            body["model"] = self.model
+        return self.status, body
 
 
 class _InMemoryVectorStore:
@@ -65,6 +75,15 @@ class _InMemoryVectorStore:
         digest: str,
     ) -> None:
         self.rows[(target, entity_id, model_key)] = (embedding, digest)
+
+    def delete_vector(
+        self,
+        *,
+        target: EmbeddingTarget,
+        entity_id: UUID,
+        model_key: str,
+    ) -> bool:
+        return self.rows.pop((target, entity_id, model_key), None) is not None
 
 
 def test_private_client_sends_zero_retention_headers_and_bounds_fragment() -> None:
@@ -179,3 +198,86 @@ def test_idempotent_indexing_skips_unchanged_and_excludes_stale() -> None:
     assert r3.indexed == 1
     assert r3.skipped_unchanged == 1
     assert len(transport.calls) == 3
+
+
+def test_enforces_https_allowlist_and_model_identity() -> None:
+    transport = _StubTransport()
+
+    # Plaintext HTTP is rejected (TLS required).
+    with pytest.raises(EmbeddingConfigError):
+        PrivateNemotronEmbeddingClient(
+            endpoint_url="http://embed.internal.memora.local/v1/embeddings",
+            api_token="synthetic-token",
+            transport=transport,
+        )
+
+    # Host outside approved allowlist is rejected.
+    with pytest.raises(EmbeddingConfigError):
+        PrivateNemotronEmbeddingClient(
+            endpoint_url="https://unapproved.example.com/v1/embeddings",
+            api_token="synthetic-token",
+            transport=transport,
+            allowed_hosts=frozenset({"embed.internal.memora.local"}),
+        )
+
+    # Mismatched returned model identity is rejected.
+    mismatch_transport = _StubTransport(model="some-other-model")
+    client = PrivateNemotronEmbeddingClient(
+        endpoint_url="https://embed.internal.memora.local/v1/embeddings",
+        api_token="synthetic-token",
+        transport=mismatch_transport,
+        allowed_hosts=frozenset({"embed.internal.memora.local"}),
+    )
+    with pytest.raises(EmbeddingModelMismatchError):
+        client.embed("Momentum conservation")
+
+
+def test_stale_transition_revokes_existing_vector_even_during_outage() -> None:
+    ok_transport = _StubTransport()
+    client = PrivateNemotronEmbeddingClient(
+        endpoint_url="https://embed.internal.memora.local/v1/embeddings",
+        api_token="synthetic-token",
+        transport=ok_transport,
+    )
+    store = _InMemoryVectorStore()
+    c_id = uuid4()
+
+    # Initially approved and indexed.
+    r1 = index_items(
+        [IndexItem(EmbeddingTarget.CONCEPT, c_id, "Work done equals force times displacement")],
+        client=client,
+        store=store,
+    )
+    assert r1.indexed == 1
+    assert (
+        store.get_content_hash(
+            target=EmbeddingTarget.CONCEPT, entity_id=c_id, model_key=DEFAULT_MODEL_KEY
+        )
+        is not None
+    )
+
+    # Becomes stale while provider is down (503): vector must still be deleted.
+    outage_client = PrivateNemotronEmbeddingClient(
+        endpoint_url="https://embed.internal.memora.local/v1/embeddings",
+        api_token="synthetic-token",
+        transport=_StubTransport(status=503),
+    )
+    r2 = index_items(
+        [
+            IndexItem(
+                EmbeddingTarget.CONCEPT,
+                c_id,
+                "Work done equals force times displacement",
+                is_stale=True,
+            )
+        ],
+        client=outage_client,
+        store=store,
+    )
+    assert r2.excluded_stale_or_unapproved == 1
+    assert (
+        store.get_content_hash(
+            target=EmbeddingTarget.CONCEPT, entity_id=c_id, model_key=DEFAULT_MODEL_KEY
+        )
+        is None
+    )
