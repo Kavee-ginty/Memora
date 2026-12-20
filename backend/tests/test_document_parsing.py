@@ -116,7 +116,7 @@ def test_thirty_page_text_pdf_stays_within_derivative_cap() -> None:
     doc = parse_document(
         payload=pdf,
         declared_media_type="application/pdf",
-        derivative_deleter=lambda did: (deleted.append(did) or True),
+        derivative_deleter=lambda did: deleted.append(did) or True,
     )
 
     assert doc.page_count == MAX_DOCUMENT_PAGES
@@ -143,7 +143,7 @@ def test_derivative_tracker_requires_deleter_and_retries_failed_deletes() -> Non
     retried: list[str] = []
     records_ok = tracker.reconcile(
         CleanupOutcome.FAILURE,
-        deleter=lambda did: (retried.append(did) or True),
+        deleter=lambda did: retried.append(did) or True,
     )
     assert retried == [d1]
     assert records_ok[-1].deleted is True
