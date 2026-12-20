@@ -986,8 +986,28 @@ def test_outbox_dependency_failure_rolls_back_attempt_and_retry_succeeds(
     assert retried["outcome"] == "recalled"
 
 
+@pytest.fixture
+def grading_budget_engine(database):
+    """Exercise the real budget functions without leaving usage for the downgrade test."""
+    from contextlib import contextmanager
+
+    with database.connect() as ledger:
+        transaction = ledger.begin()
+
+        class BudgetEngine:
+            @contextmanager
+            def begin(self):
+                with ledger.begin_nested():
+                    yield ledger
+
+        try:
+            yield BudgetEngine()
+        finally:
+            transaction.rollback()
+
+
 @pytest.mark.parametrize("mode", ["accepted", "outage", "withdrawn", "revoked_in_flight"])
-def test_semantic_mission_ownership_consent_and_replay(database, mode):
+def test_semantic_mission_ownership_consent_and_replay(database, grading_budget_engine, mode):
     from memora.api.v1.schemas.missions import MissionManifestItem
     from memora.core.config import Settings
     from memora.modules.questions.models import ShortAnswerText
@@ -1050,7 +1070,7 @@ def test_semantic_mission_ownership_consent_and_replay(database, mode):
             raise TimeoutError
         return reply(finding("direction", BOTH), finding("magnitude", BOTH))
 
-    grader = SemanticGrader(Settings(**CONFIG), database, post_json=post)
+    grader = SemanticGrader(Settings(**CONFIG), grading_budget_engine, post_json=post)
     repo = PilotRepository(database, grader)
     with repo._connection(auth(who)) as (conn, owner):
         assert not repo._can_grade(conn, owner)
