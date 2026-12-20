@@ -1,0 +1,220 @@
+import json
+from uuid import uuid4
+
+import pytest
+from langsmith import get_tracing_context, tracing_context
+from pydantic import SecretStr, ValidationError
+
+from gateway_fixtures import ROUTE, candidate, completion, provider_for
+from memora.ai_evaluation import (
+    AREAS,
+    CATALOG,
+    Dataset,
+    Mark,
+    Policy,
+    Release,
+    Route,
+    Run,
+    digest,
+    main,
+    promotion_failures,
+    report,
+)
+from memora.core.ai_tracing import LangSmithExporter
+from memora.core.config import LangSmithTraceSettings, Settings
+from memora.core.model_gateway import GatewayRejected, ModelRequest
+from memora.worker.workflows import run_ingestion
+
+
+@pytest.fixture
+def exporter():
+    config = LangSmithTraceSettings(
+        workspace_id=uuid4(), project_id=uuid4(), retention_days=30, approval_ref="test-review-1"
+    )
+    return LangSmithExporter("development", config, SecretStr("synthetic-fixture"))
+
+
+def project_response(exporter):
+    return {
+        "id": str(exporter.config.project_id),
+        "tenant_id": str(exporter.config.workspace_id),
+        "name": "memora-development",
+        "type": "PROJECT",
+        "trace_tier": "LONG_LIVED",
+        "longlived_ttl_days": 30,
+    }
+
+
+def test_gateway_exports_allowlisted_metadata_on_success_and_rejection(exporter, monkeypatch):
+    requests = []
+
+    def transport(method, path, body=None):
+        requests.append((method, path, body))
+        return json.dumps({"items": [project_response(exporter)]}).encode()
+
+    monkeypatch.setattr(exporter, "_request", transport)
+    model_request = ModelRequest(
+        system="synthetic-system-prompt",
+        instructions="synthetic-instructions",
+        notes="synthetic-private-notes",
+        text_length=23,
+        file_bytes=b"synthetic-private-upload",
+        media_type="application/pdf",
+    )
+    safe = provider_for(lambda *_: completion(candidate("synthetic-private-output"))).gateway
+    safe.traces = exporter
+    safe.invoke(model_request)
+    invalid = provider_for(lambda *_: {"error": {"message": "private-provider-body"}}).gateway
+    invalid.traces = exporter
+    with pytest.raises(GatewayRejected):
+        invalid.invoke(model_request)
+    exporter._send(exporter._queue.get_nowait())
+    exporter._send(exporter._queue.get_nowait())
+
+    assert [(method, path) for method, path, _ in requests] == [
+        ("GET", f"/api/v2/sessions?id={exporter.config.project_id}"),
+        ("POST", "/api/v1/runs"),
+        ("POST", "/api/v1/runs"),
+    ]
+    ok, rejected = (call[2] for call in requests[1:])
+    assert set(ok) == {
+        "id",
+        "trace_id",
+        "dotted_order",
+        "session_id",
+        "name",
+        "run_type",
+        "start_time",
+        "end_time",
+        "inputs",
+        "outputs",
+        "error",
+        "extra",
+    }
+    assert ok["name"] == "extraction"
+    assert ok["inputs"] == ok["outputs"] == {}
+    assert ok["error"] is None
+    metadata = ok["extra"]["metadata"]
+    assert set(metadata) == {
+        "environment",
+        "model",
+        "prompt_version",
+        "tokens_in",
+        "tokens_out",
+        "latency_ms",
+        "validation_outcome",
+    }
+    assert metadata["model"] == ROUTE.model
+    assert metadata["tokens_in"] == 50 and metadata["tokens_out"] == 20
+    assert metadata["validation_outcome"] == "ok"
+    assert rejected["error"] == "response"
+    assert "private-provider-body" not in json.dumps(requests)
+    assert "synthetic-fixture" not in json.dumps(requests)
+    assert "synthetic-private" not in json.dumps(requests)
+    assert "synthetic-system-prompt" not in json.dumps(requests)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"name": "memora-production"},
+        {"tenant_id": "foreign-workspace"},
+        {"trace_tier": "SHORT_LIVED"},
+        {"longlived_ttl_days": 90},
+    ],
+)
+def test_trace_export_requires_matching_environment_workspace_and_retention(
+    exporter, overrides, monkeypatch
+):
+    def transport(method, path, body=None):
+        assert method == "GET"
+        return json.dumps({"items": [project_response(exporter) | overrides]}).encode()
+
+    monkeypatch.setattr(exporter, "_request", transport)
+    with pytest.raises(ValueError, match="reviewed settings"):
+        exporter._send({})
+
+
+def test_ambient_tracing_is_disabled_inside_ingestion():
+    def extract():
+        assert get_tracing_context()["enabled"] is False
+
+    with tracing_context(enabled=True):
+        run_ingestion(restore=lambda: "extract", extract=extract, resume=lambda: None)
+        assert get_tracing_context()["enabled"] is True
+
+
+def test_trace_key_is_required_for_opt_in_and_hidden(exporter):
+    with pytest.raises(ValidationError, match="MEMORA_LANGSMITH_API_KEY") as error:
+        Settings(_env_file=None, langsmith_trace=exporter.config, openrouter_api_key="hidden-value")
+    assert "hidden-value" not in str(error.value)
+
+
+@pytest.fixture
+def release_evidence():
+    dataset = Dataset.model_validate_json((CATALOG / "physics-v1.json").read_bytes())
+    run = Run(
+        dataset_digest=digest(dataset),
+        evaluator="memora-ai-evaluation-v1",
+        mode="measured",
+        review_ref="synthetic-marks",
+        routes={
+            area: Route(model="synthetic/v1", prompt="demo-v1", workflow="v1") for area in AREAS
+        },
+        observations={
+            case.id: Mark(
+                checks=dict.fromkeys(case.checks, True),
+                critical_error=False,
+                latency_ms=1000,
+                cost_microusd=1000,
+            )
+            for case in dataset.cases
+        },
+    )
+    proposal = Policy.model_validate_json((CATALOG / "thresholds-v1.json").read_bytes())
+    assert proposal.dataset_digest == digest(dataset)
+    policy = proposal.model_copy(
+        update={"approval_ref": "test-approval", "baseline_digest": digest(run)}
+    )
+    return dataset, policy, run
+
+
+def test_gate_fails_for_missing_evidence_and_regressions(release_evidence):
+    dataset, policy, baseline = release_evidence
+
+    def evaluate(run, policy=policy):
+        target = Release(
+            approval_ref="test-approval", routes=run.routes, candidate_digest=digest(run)
+        )
+        return promotion_failures(dataset, policy, baseline, run, target)
+
+    assert evaluate(baseline) == []
+    assert evaluate(baseline, policy.model_copy(update={"approval_ref": None}))
+    assert evaluate(baseline.model_copy(update={"mode": "rehearsal"}))
+    observations = dict(baseline.observations)
+    observations.pop("explain-energy")
+    assert evaluate(baseline.model_copy(update={"observations": observations}))
+    mark = baseline.observations["explain-energy"]
+    observations["explain-energy"] = mark.model_copy(
+        update={"checks": mark.checks | {"power": False}, "latency_ms": 1200, "cost_microusd": None}
+    )
+    failures = evaluate(baseline.model_copy(update={"observations": observations}))
+    assert "explain-energy: previously passing case failed" in failures
+    assert "explanations: missing candidate latency or cost" in failures
+    observations["explain-energy"] = mark.model_copy(update={"cost_microusd": 10000})
+    assert "explanations: mean_cost_microusd regressed more than 10%" in evaluate(
+        baseline.model_copy(update={"observations": observations})
+    )
+
+
+def test_manual_marking_is_reproducible_and_partial_credit_is_visible(capsys, release_evidence):
+    dataset, _, _ = release_evidence
+    source = CATALOG / "rehearsal-v1.json"
+    run = Run.model_validate_json(source.read_bytes())
+    result = report(dataset, run)["cases"]["explain-energy"]
+    assert result["marks_earned"] == 2 and result["marks_available"] == 3
+    assert result["failed_checks"] == ["power"]
+    assert main(["report", str(source)]) == 0
+    first = capsys.readouterr().out
+    assert main(["report", str(source)]) == 0
+    assert first == capsys.readouterr().out
