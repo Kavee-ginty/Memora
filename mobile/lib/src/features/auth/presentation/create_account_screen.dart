@@ -510,7 +510,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                           padding: const EdgeInsets.symmetric(
                             horizontal: MemoraSpacing.space4,
                           ),
-                          foregroundColor: const Color(0xFF0072B2),
+                          foregroundColor: MemoraColors.actionText,
                           textStyle: const TextStyle(
                             fontFamily: 'Exo',
                             fontWeight: FontWeight.w700,

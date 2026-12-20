@@ -121,7 +121,7 @@ class MemoraProgressCard extends StatelessWidget {
                       IconTheme(
                         data: const IconThemeData(
                           size: 20,
-                          color: MemoraColors.brandBlue,
+                          color: MemoraColors.actionText,
                         ),
                         child: icon!,
                       ),
@@ -171,11 +171,9 @@ class MemoraProgressCard extends StatelessWidget {
                 child: LinearProgressIndicator(
                   value: clampedProgress,
                   minHeight: 8,
-                  backgroundColor: MemoraColors.borderDefault.withValues(
-                    alpha: 0.5,
-                  ),
+                  backgroundColor: MemoraColors.progressTrack,
                   valueColor: const AlwaysStoppedAnimation<Color>(
-                    MemoraColors.brandPrimary,
+                    MemoraColors.actionText,
                   ),
                 ),
               ),
@@ -219,8 +217,8 @@ class MemoraSelectableCard extends StatelessWidget {
             ? MemoraColors.controlSelected
             : MemoraColors.surfaceSoft,
         borderColor: isSelected
-            ? MemoraColors.brandPrimary
-            : MemoraColors.borderDefault,
+            ? MemoraColors.actionText
+            : MemoraColors.controlBorder,
         onTap: onTap,
         padding: const EdgeInsets.symmetric(
           horizontal: MemoraSpacing.space16,
@@ -262,8 +260,8 @@ class MemoraSelectableCard extends StatelessWidget {
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: isSelected
-                              ? MemoraColors.brandPrimary
-                              : MemoraColors.borderDefault,
+                              ? MemoraColors.actionText
+                              : MemoraColors.controlBorder,
                           width: isSelected ? 6.0 : 2.0,
                         ),
                         color: isSelected
@@ -281,11 +279,9 @@ class MemoraSelectableCard extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: progress!.clamp(0.0, 1.0),
                     minHeight: 6,
-                    backgroundColor: MemoraColors.borderDefault.withValues(
-                      alpha: 0.5,
-                    ),
+                    backgroundColor: MemoraColors.progressTrack,
                     valueColor: const AlwaysStoppedAnimation<Color>(
-                      MemoraColors.brandPrimary,
+                      MemoraColors.actionText,
                     ),
                   ),
                 ),

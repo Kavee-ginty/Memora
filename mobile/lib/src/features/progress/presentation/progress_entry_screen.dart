@@ -115,6 +115,7 @@ class _ProgressEntryScreenState extends ConsumerState<ProgressEntryScreen> {
       backgroundColor: MemoraColors.surfaceSoft,
       appBar: MemoraHeader.root(
         title: 'Progress',
+        headingOnTitle: true,
         streakDays: summary?.streakDays,
         onMenuPressed: () => context.go(AppRoutes.profile),
         onProfilePressed: () => context.go(AppRoutes.profile),

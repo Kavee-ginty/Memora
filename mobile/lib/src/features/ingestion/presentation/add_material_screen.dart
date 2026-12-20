@@ -253,7 +253,7 @@ class _AddMaterialBodyState extends State<_AddMaterialBody> {
           const ExcludeSemantics(
             child: Icon(
               Icons.menu_book_outlined,
-              color: MemoraColors.brandBlue,
+              color: MemoraColors.actionText,
             ),
           ),
           const SizedBox(width: MemoraSpacing.space12),
@@ -302,7 +302,7 @@ class _AddMaterialBodyState extends State<_AddMaterialBody> {
             borderRadius: MemoraRadii.primaryCard,
             border: Border.all(
               color: enabled
-                  ? MemoraColors.controlRest
+                  ? MemoraColors.controlBorder
                   : MemoraColors.borderDefault,
               width: 1.5,
             ),
@@ -314,7 +314,7 @@ class _AddMaterialBodyState extends State<_AddMaterialBody> {
                   Icons.upload_file,
                   size: 40,
                   color: enabled
-                      ? MemoraColors.brandBlue
+                      ? MemoraColors.actionText
                       : MemoraColors.textMuted,
                 ),
               ),
@@ -591,7 +591,7 @@ class _AddMaterialBodyState extends State<_AddMaterialBody> {
                     style: MemoraTypography.metadata,
                   ),
                   trailing: subject.id == _state.subjectId
-                      ? const Icon(Icons.check, color: MemoraColors.brandBlue)
+                      ? const Icon(Icons.check, color: MemoraColors.actionText)
                       : null,
                   selected: subject.id == _state.subjectId,
                   onTap: () => Navigator.of(sheetContext).pop(subject.id),

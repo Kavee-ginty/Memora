@@ -27,6 +27,10 @@ class MemoraBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool highContrast = MediaQuery.highContrastOf(context);
+    final Color accentColor = highContrast ? Colors.black : _iconColor;
+    final Color borderColor = highContrast ? Colors.black : _borderColor;
+
     return Semantics(
       liveRegion: true,
       child: Container(
@@ -35,12 +39,15 @@ class MemoraBanner extends StatelessWidget {
         decoration: BoxDecoration(
           color: _backgroundColor,
           borderRadius: MemoraRadii.compactCard,
-          border: Border.all(color: _borderColor, width: 1.0),
+          border: Border.all(
+            color: borderColor,
+            width: highContrast ? 1.5 : 1.0,
+          ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Icon(_icon, color: _iconColor, size: 22),
+            Icon(_icon, color: accentColor, size: 22),
             const SizedBox(width: MemoraSpacing.space12),
             Expanded(
               child: Column(
@@ -51,7 +58,7 @@ class MemoraBanner extends StatelessWidget {
                     Text(
                       title!,
                       style: MemoraTypography.cardTitle.copyWith(
-                        color: _titleColor,
+                        color: accentColor,
                       ),
                     ),
                     const SizedBox(height: MemoraSpacing.space4),
@@ -60,7 +67,9 @@ class MemoraBanner extends StatelessWidget {
                     message,
                     style: MemoraTypography.body.copyWith(
                       fontSize: 14,
-                      color: MemoraColors.textPrimary,
+                      color: highContrast
+                          ? Colors.black
+                          : MemoraColors.textPrimary,
                     ),
                   ),
                   if (actionLabel != null && onAction != null) ...<Widget>[
@@ -76,7 +85,7 @@ class MemoraBanner extends StatelessWidget {
                           MemoraSpacing.minTouchTarget,
                           MemoraSpacing.minTouchTarget,
                         ),
-                        foregroundColor: _iconColor,
+                        foregroundColor: accentColor,
                         textStyle: MemoraTypography.button.copyWith(
                           fontSize: 14,
                         ),
@@ -128,7 +137,7 @@ class MemoraBanner extends StatelessWidget {
   Color get _iconColor {
     switch (variant) {
       case MemoraBannerVariant.info:
-        return MemoraColors.brandBlue;
+        return MemoraColors.actionText;
       case MemoraBannerVariant.attention:
         return MemoraColors.feedbackAttention;
       case MemoraBannerVariant.critical:
@@ -138,10 +147,6 @@ class MemoraBanner extends StatelessWidget {
       case MemoraBannerVariant.positive:
         return MemoraColors.feedbackPositive;
     }
-  }
-
-  Color get _titleColor {
-    return _iconColor;
   }
 
   Color get _backgroundColor {
