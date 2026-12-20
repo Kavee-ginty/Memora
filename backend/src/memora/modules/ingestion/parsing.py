@@ -436,6 +436,7 @@ def parse_document(
     require_scanner: bool = False,
     derivative_deleter: Callable[[str], bool] | None = None,
     expired: bool = False,
+    strict_eof: bool = True,
 ) -> ParsedDocument:
     """Validate, scan, parse, and clean up temporary derivatives for a PDF or image."""
     tracker = DerivativeTracker()
@@ -517,7 +518,7 @@ def parse_document(
         total_chars = 0
 
         if detected == "application/pdf":
-            if not payload.rstrip().endswith(b"%%EOF"):
+            if strict_eof and not payload.rstrip().endswith(b"%%EOF"):
                 raise DocumentParsingError(
                     422,
                     "validation_failed",

@@ -348,6 +348,7 @@ class IngestionWorker:
                     payload=file_bytes,
                     declared_media_type=upload["declared_media_type"],
                     require_scanner=False,
+                    strict_eof=self.settings.environment in {"staging", "production"},
                 )
             except StorageUnavailable:
                 return [], "source_unavailable"
