@@ -128,7 +128,9 @@ reconciler. Ingestion endpoints live under `/v1/learning-updates`:
 ### Background worker runners
 
 The durable worker runs extraction, upload deletion and scheduled reconciliation.
-Apply migrations through `20261220_0018` before enabling the T33 worker.
+Apply migrations through `20261220_0019` before enabling the T33 worker.
+The worker checks update expiry when reading extraction input and when
+publishing candidates, even if scheduled reconciliation has not run yet.
 See the [T33 checkpoint and recovery notes](../docs/evidence/T33_Worker_Evidence.md).
 
 ```powershell
