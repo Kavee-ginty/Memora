@@ -59,7 +59,7 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T24 | Verified Physics pilot content | **Done** | Neleesha | 6 | T08, T12 | `task/T24-physics-content` | Academic content |
 | T25 | API contract and authorization tests | **Done** | Ginodh | 5 | T09, T13, T15, T17, T20 | `task/T25-api-auth-tests` | QA and backend |
 | T26 | Cross-feature end-to-end integration | **In Progress** | Ginodh | 6 | T10, T14, T16, T18, T19, T21, T22, T25 (start T26A). T26A and T42 (start T26B) | `task/T26-e2e-integration` | Integration |
-| T27 | Accessibility and visual QA | **In Progress** | Neleesha Peiris | 5 | T10, T14, T16, T18, T19, T21 | `task/T27-accessibility-visual-qa` | QA and mobile |
+| T27 | Accessibility and visual QA | **Done** | Neleesha Peiris | 5 | T10, T14, T16, T18, T19, T21 | `task/T27-accessibility-visual-qa` | QA and mobile |
 | T28 | Load security and failure testing | Blocked | - | 5 | T23, T26 | `task/T28-load-security-tests` | QA and platform |
 | T29 | Staging release and UAT | Blocked | - | 4 | T24, T26, T27, T28 | `task/T29-staging-uat` | Release |
 | T30 | Pilot fixes and release candidate | Blocked | - | 5 | T29 | `task/T30-release-candidate` | Repository-wide |
@@ -420,11 +420,13 @@ gaps and the limits on source verification and redistribution.
 
 T01-T24 are Done. T23 merged through [PR #72](https://github.com/Kavee-ginty/Memora/pull/72) at `e888c04`. See the [security and observability evidence](../evidence/T23_Security_Observability_Evidence.md).
 T25 (Ginodh) is Done after [PR #69](https://github.com/Kavee-ginty/Memora/pull/69) merged at `6379ce0`. See [test evidence](../evidence/T25_API_Contract_Evidence.md).
-T26A passed with Ginodh. T26 remains In Progress. See [integration evidence](../evidence/T26_Integration_Evidence.md). T26B is Blocked. T27 is In Progress with Neleesha Peiris. T28-T31 are Blocked.
+T26A passed with Ginodh. T26 remains In Progress. See [integration evidence](../evidence/T26_Integration_Evidence.md). T26B is Blocked.
+T27 (Neleesha Peiris) is Done after [PR #76](https://github.com/Kavee-ginty/Memora/pull/76) merged at `26ad046`. See the [accessibility and visual QA evidence](../evidence/T27_Accessibility_Visual_QA_Evidence.md).
+T28-T31 remain Blocked. T29 still requires T26 and T28.
 
 T10 ([PR #50](https://github.com/Kavee-ginty/Memora/pull/50)) and
 T19 ([PR #55](https://github.com/Kavee-ginty/Memora/pull/55)) are Done.
-All six T27 dependencies are complete. All eight T26A dependencies are complete. T42 gates only T26B within T26.
+All eight T26A dependencies are complete. T42 gates only T26B within T26.
 T32, T34 and T35 are Ready for parallel work. T33 and T36-T42 remain Blocked. T28 still depends on T26.
 
 T22 completed in [PR #66](https://github.com/Kavee-ginty/Memora/pull/66)
@@ -438,7 +440,7 @@ T16 completed in [PR #64](https://github.com/Kavee-ginty/Memora/pull/64)
 at [2b458f0](https://github.com/Kavee-ginty/Memora/commit/2b458f0a4fcb059729f962d73812a283492c8e67).
 The [progress evidence](../evidence/T16_Progress_Evidence.md) records
 approval of all five reef states, Android device checks and offline recovery.
-Spoken screen-reader checks remain for T27.
+T27 records the TalkBack and VoiceOver checks.
 
 T14 completed in [PR #62](https://github.com/Kavee-ginty/Memora/pull/62)
 at [`75450ab`](https://github.com/Kavee-ginty/Memora/commit/75450ab).
