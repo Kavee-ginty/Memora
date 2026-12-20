@@ -27,6 +27,10 @@ class EmbeddingConfigError(ValueError):
     """Raised when the private embedding service configuration is missing or disallowed."""
 
 
+class EmbeddingModelMismatchError(ValueError):
+    """Raised when the service returns a vector from an unexpected model identity."""
+
+
 class EmbeddingAccessError(PermissionError):
     """Raised when the private embedding service denies authentication/authorization."""
 
@@ -83,6 +87,30 @@ class EmbeddingClient(Protocol):
         pass
 
 
+class HttpxEmbeddingTransport:
+    """Concrete HTTPS transport that disables redirects outside the private boundary."""
+
+    def post(
+        self,
+        url: str,
+        *,
+        headers: dict[str, str],
+        json_body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any]]:
+        import httpx
+
+        with httpx.Client(follow_redirects=False, timeout=timeout) as client:
+            response = client.post(url, headers=headers, json=json_body)
+        if 300 <= response.status_code < 400:
+            raise EmbeddingAccessError("Redirects are forbidden for the private embedding service.")
+        try:
+            body = response.json()
+        except ValueError:
+            body = {}
+        return response.status_code, body if isinstance(body, dict) else {}
+
+
 class PrivateNemotronEmbeddingClient:
     """Authenticated client targeting a private Nemotron 3.5 Embed 1B service."""
 
@@ -91,7 +119,8 @@ class PrivateNemotronEmbeddingClient:
         *,
         endpoint_url: str,
         api_token: str,
-        transport: EmbeddingTransport,
+        transport: EmbeddingTransport | None = None,
+        allowed_hosts: frozenset[str] | None = None,
         model_key: str = DEFAULT_MODEL_KEY,
         timeout_seconds: float = 15.0,
     ) -> None:
@@ -101,14 +130,17 @@ class PrivateNemotronEmbeddingClient:
             raise EmbeddingConfigError("Private embedding authentication token is required.")
 
         parsed = urlparse(endpoint_url)
-        if parsed.scheme not in {"https", "http"} or not parsed.hostname:
-            raise EmbeddingConfigError("Private embedding endpoint URL is invalid.")
-        if parsed.hostname.lower() in _DISALLOWED_PUBLIC_HOSTS:
+        if parsed.scheme != "https" or not parsed.hostname:
+            raise EmbeddingConfigError("Private embedding endpoint must use HTTPS with TLS.")
+        host = parsed.hostname.lower()
+        if host in _DISALLOWED_PUBLIC_HOSTS:
             raise EmbeddingConfigError("Public embedding endpoints are disabled for Memora.")
+        if allowed_hosts is not None and host not in {h.lower() for h in allowed_hosts}:
+            raise EmbeddingConfigError("Embedding endpoint host is not in the approved allowlist.")
 
         self._endpoint_url = endpoint_url.rstrip("/")
         self._api_token = api_token
-        self._transport = transport
+        self._transport = transport or HttpxEmbeddingTransport()
         self.model_key = model_key
         self._timeout = timeout_seconds
 
@@ -140,6 +172,12 @@ class PrivateNemotronEmbeddingClient:
         if status < 200 or status >= 300:
             raise EmbeddingValidationError(
                 f"Private embedding service returned unexpected status {status}."
+            )
+
+        returned_model = payload.get("model")
+        if returned_model is not None and returned_model != self.model_key:
+            raise EmbeddingModelMismatchError(
+                f"Expected model {self.model_key!r}, received {returned_model!r}."
             )
 
         data = payload.get("data")
