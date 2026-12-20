@@ -6,8 +6,11 @@ import base64
 import http.client
 import json
 import math
+import socket
+import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from typing import Any, TypeVar
 from uuid import uuid4
 
@@ -88,27 +91,62 @@ def _completion_content(response: Any) -> Any:
     return _decode_json(message["content"])
 
 
+@contextmanager
+def _request_deadline(connection: http.client.HTTPSConnection, timeout: int) -> Iterator[None]:
+    deadline = time.monotonic() + timeout
+    connection.connect()
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError
+
+    # Socket timeouts restart on progress. Keep the original socket even when
+    # getresponse() detaches it for a Connection: close response.
+    transport = connection.sock
+    assert transport is not None
+    transport.settimeout(remaining)
+
+    def interrupt() -> None:
+        with suppress(OSError):
+            transport.shutdown(socket.SHUT_RDWR)
+
+    timer = threading.Timer(remaining, interrupt)
+    timer.start()
+    try:
+        yield
+    except Exception:
+        # Shutdown can surface as EOF or malformed JSON. Keep it retryable.
+        if time.monotonic() >= deadline:
+            raise TimeoutError from None
+        raise
+    finally:
+        timer.cancel()
+        timer.join()
+    if time.monotonic() >= deadline:
+        raise TimeoutError
+
+
 def _post_json(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> dict[str, Any]:
     # A fixed TLS origin with no redirect handler keeps credentials and notes on this route.
     if url != _ENDPOINT:
         raise GatewayRejected("Unexpected model endpoint.")
     connection = http.client.HTTPSConnection("openrouter.ai", timeout=timeout)
     try:
-        connection.request(
-            "POST",
-            "/api/v1/chat/completions",
-            body=json.dumps(payload).encode(),
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-        )
-        response = connection.getresponse()
-        if response.status in {502, 503, 504}:
-            raise GatewayUnavailable("Temporary provider outage.")
-        if response.status != 200:
-            raise GatewayRejected("Provider request refused.")
-        body = response.read(_MAX_RESPONSE + 1)
-        if len(body) > _MAX_RESPONSE:
-            raise ValueError("Response too large")
-        return _decode_json(body.decode())
+        with _request_deadline(connection, timeout):
+            connection.request(
+                "POST",
+                "/api/v1/chat/completions",
+                body=json.dumps(payload).encode(),
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            )
+            response = connection.getresponse()
+            if response.status in {502, 503, 504}:
+                raise GatewayUnavailable("Temporary provider outage.")
+            if response.status != 200:
+                raise GatewayRejected("Provider request refused.")
+            body = response.read(_MAX_RESPONSE + 1)
+            if len(body) > _MAX_RESPONSE:
+                raise ValueError("Response too large")
+            return _decode_json(body.decode())
     finally:
         connection.close()
 
