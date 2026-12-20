@@ -233,22 +233,29 @@ class DerivativeTracker:
         deleter: Callable[[str], bool] | None = None,
         reason: str | None = None,
     ) -> tuple[DerivativeCleanupRecord, ...]:
-        """Delete all tracked temporary derivatives and record redacted proof."""
+        """Delete all tracked temporary derivatives and retain any failed IDs for retry."""
         now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
         effective_reason = reason or f"cleanup_on_{outcome.value}"
+        remaining: list[str] = []
         for did in list(self._derivatives):
-            deleted = True
-            if deleter is not None:
+            if deleter is None:
+                deleted = False
+                record_reason = reason or "no_deleter_configured"
+            else:
+                record_reason = effective_reason
                 try:
                     deleted = bool(deleter(did))
                 except Exception:
                     deleted = False
+                    record_reason = reason or "deleter_exception"
+            if not deleted:
+                remaining.append(did)
             record = DerivativeCleanupRecord(
                 derivative_id=did,
                 outcome=outcome,
                 deleted=deleted,
                 reconciled_at=now,
-                reason=effective_reason,
+                reason=record_reason,
             )
             self._records.append(record)
             logger.info(
@@ -257,7 +264,7 @@ class DerivativeTracker:
                 outcome.value,
                 deleted,
             )
-        self._derivatives.clear()
+        self._derivatives = remaining
         return tuple(self._records)
 
 
