@@ -1,0 +1,33 @@
+# T35 Study Note — Private Nemotron Embeddings and Vector Indexing
+
+## 1. Purpose and Scope
+T35 implements the private embedding client, transport security guardrails, and idempotent vector indexing pipeline (`backend/src/memora/modules/embeddings/`) for Memora's approved concepts, claims, and question versions.
+
+## 2. Key Components
+- **`client.py`**:
+  - `PrivateNemotronEmbeddingClient`: Calls an authenticated private embedding endpoint with explicit zero-retention headers and validates dimensions (`EMBEDDING_DIMENSIONS`) and content hash.
+  - `HttpxEmbeddingTransport`: Concrete HTTP transport with `follow_redirects=False`, mandatory `https://` TLS, optional `allowed_hosts` allowlist, and timeout enforcement.
+  - `EmbeddingModelMismatchError`: Raised when the returned `model` field does not match the configured model key before any vector is indexed (TRD §10.5).
+- **`indexer.py`**:
+  - `VectorIndexStore` protocol defining vector lookup, upsert, and `delete_vector`.
+  - `index_items`: Idempotently skips unchanged approved items, re-embeds changed content or model keys, and **actively deletes** stale or unapproved vectors even during a provider outage so revoked rows cannot remain retrievable.
+- **`postgres_store.py`**:
+  - `PostgresVectorIndexStore`: PostgreSQL + `pgvector` implementation of `VectorIndexStore`.
+
+## 3. Reproducing the Synthetic Verification Checks
+Run the unit tests covering TLS/host allowlist enforcement, redirect blocking, model identity validation, idempotent reindexing, and stale revocation during outage:
+
+```powershell
+.\backend\.venv\Scripts\pytest.exe backend/tests/test_private_embeddings.py -v
+```
+
+Run lint and formatting checks:
+
+```powershell
+.\backend\.venv\Scripts\ruff.exe check backend/src/memora/modules/embeddings/ backend/tests/test_private_embeddings.py
+.\backend\.venv\Scripts\ruff.exe format --check backend/src/memora/modules/embeddings/ backend/tests/test_private_embeddings.py
+```
+
+## 4. Known Scope Boundaries / Follow-up
+- Private-service live smoke test and PostgreSQL integration tests require the designated non-production private embedding endpoint and PostgreSQL/pgvector instance.
+- All automated checks in this branch use synthetic fixtures only; no learning text, answers, or credentials are logged or stored.
