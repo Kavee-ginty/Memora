@@ -16,8 +16,8 @@ QUESTION_ESTIMATED_SECONDS: Final[dict[str, int]] = {
     "mcq": 60,
     "diagram_interpretation": 75,
     "numeric": 90,
+    "short_answer": 90,
 }
-SHORT_ANSWER_ENABLED: Final[bool] = False
 
 MISSION_TYPES: Final[frozenset[str]] = frozenset(
     {"protect", "repair", "recover", "discover", "challenge"}

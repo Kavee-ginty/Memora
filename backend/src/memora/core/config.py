@@ -45,8 +45,15 @@ class ExtractionRoute(BaseModel):
         if self.model.lower().startswith("openrouter/") or self.model.lower().endswith(
             ("/auto", "/free", "/latest", "-latest")
         ):
-            raise ValueError("A fixed extraction model is required")
+            raise ValueError("A fixed model is required")
         return self
+
+
+class GradingRoute(ExtractionRoute):
+    """Separate text-only approval for private answers."""
+
+    allow_pdf: Literal[False] = False
+    allow_images: Literal[False] = False
 
 
 class Settings(BaseSettings):
@@ -104,6 +111,8 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     cors_allowed_origins: list[str] = Field(default_factory=list)
     ai_extraction_enabled: bool = True
+    ai_short_answer_enabled: bool = False
+    openrouter_grading_route: GradingRoute | None = None
     notifications_enabled: bool = True
     ai_daily_token_budget: int = Field(default=2_000_000, ge=1000)
 
@@ -237,6 +246,15 @@ class Settings(BaseSettings):
                 raise ValueError("MEMORA_INGESTION_ENCRYPTION_KEY must be valid base64") from exc
             if len(decoded_ing) != 32:
                 raise ValueError("MEMORA_INGESTION_ENCRYPTION_KEY must decode to exactly 32 bytes")
+
+        if self.ai_short_answer_enabled and (
+            not self.openrouter_grading_route
+            or not self.openrouter_api_key
+            or not self.openrouter_api_key.get_secret_value().strip()
+            or not (self.consent_model_processing_version or "").strip()
+            or not self.database_url
+        ):
+            raise ValueError("Short answers require an approved route, key, consent version and DB")
 
         if self.extraction_provider == "openrouter" and self.ai_extraction_enabled:
             if (

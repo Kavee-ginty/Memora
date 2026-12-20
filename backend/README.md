@@ -110,6 +110,12 @@ valid until its short expiry. Keep the provider access-token lifetime short. Ses
 revocation requires interactive authentication within the configured ten-minute
 window and records a safe audit event without the token.
 
+## Short-answer evaluation
+
+T39 leaves short-answer selection and remote evaluation disabled by default.
+See the [grading configuration and test cases](../docs/evidence/T39_Grading_Evidence.md)
+before enabling this route. MCQ and numeric answers use their existing graders.
+
 ## Learning ingestion and background workers
 
 T09 provides the learning ingestion pipeline, extraction worker and temporary upload

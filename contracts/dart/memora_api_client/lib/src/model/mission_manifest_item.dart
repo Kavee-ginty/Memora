@@ -32,7 +32,7 @@ abstract class MissionManifestItem
 
   @BuiltValueField(wireName: r'question_type')
   MissionManifestItemQuestionTypeEnum get questionType;
-  // enum questionTypeEnum {  single_choice,  multiple_choice,  numeric,  };
+  // enum questionTypeEnum {  single_choice,  multiple_choice,  numeric,  short_answer,  };
 
   @BuiltValueField(wireName: r'status')
   MissionManifestItemStatusEnum get status;
@@ -222,6 +222,9 @@ class MissionManifestItemQuestionTypeEnum extends EnumClass {
   @BuiltValueEnumConst(wireName: r'numeric')
   static const MissionManifestItemQuestionTypeEnum numeric =
       _$missionManifestItemQuestionTypeEnum_numeric;
+  @BuiltValueEnumConst(wireName: r'short_answer')
+  static const MissionManifestItemQuestionTypeEnum shortAnswer =
+      _$missionManifestItemQuestionTypeEnum_shortAnswer;
   @BuiltValueEnumConst(wireName: r'unknown_default_open_api', fallback: true)
   static const MissionManifestItemQuestionTypeEnum unknownDefaultOpenApi =
       _$missionManifestItemQuestionTypeEnum_unknownDefaultOpenApi;

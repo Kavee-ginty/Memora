@@ -984,3 +984,124 @@ def test_outbox_dependency_failure_rolls_back_attempt_and_retry_succeeds(
         now=NOW,
     )
     assert retried["outcome"] == "recalled"
+
+
+@pytest.mark.parametrize("mode", ["accepted", "outage", "withdrawn", "revoked_in_flight"])
+def test_semantic_mission_ownership_consent_and_replay(database, mode):
+    from memora.api.v1.schemas.missions import MissionManifestItem
+    from memora.core.config import Settings
+    from memora.modules.questions.models import ShortAnswerText
+    from memora.modules.questions.semantic import SemanticGrader
+    from test_t39_semantic import BOTH, CONFIG, finding, reply
+
+    who, other = str(uuid4()), str(uuid4())
+    uid = create_user(database, who)
+    create_user(database, other)
+    _, version = prepare_due_work(database, uid)
+    data = question_bundle(version, f"semantic-{uuid4().hex[:8]}").model_dump()
+    data.update(
+        question_type="short_answer",
+        prompt="Describe velocity.",
+        explanation="Velocity has magnitude and direction.",
+        options=[],
+        content={"schema_version": "1", "max_characters": 400},
+    )
+    data["rubric"].update(
+        rubric_type="claim",
+        payload={
+            "claims": [
+                {"claim_id": k, "variants": [f"velocity has {k}"]}
+                for k in ["direction", "magnitude"]
+            ]
+        },
+    )
+    imported = QuestionImportRepository(database).import_question(
+        validate_question_import(QuestionImportBundle.model_validate(data))
+    )
+    qid = imported["question_version_id"]
+    with database.connect() as conn:
+        excluded = list(
+            conn.scalars(text("SELECT id FROM question_versions WHERE id<>:qid"), {"qid": qid})
+        )
+
+    # Keep the real eligibility query, excluding unrelated questions from other suites.
+    class PilotRepository(MissionRepository):
+        def _eligible_question(self, connection, **kw):
+            return super()._eligible_question(connection, **{**kw, "excluded": excluded})
+
+    def consent(decision):
+        with database.begin() as conn:
+            conn.execute(
+                text("""
+                INSERT INTO consent_records(user_id,consent_type,policy_version,decision,
+                                            decided_at,evidence)
+                VALUES (:uid,'model_processing','test-policy',:decision,clock_timestamp(),'{}')
+            """),
+                {"uid": uid, "decision": decision},
+            )
+
+    calls = []
+
+    def post(*args):
+        calls.append(1)
+        if mode == "revoked_in_flight":
+            consent("withdrawn")
+        if mode == "outage":
+            raise TimeoutError
+        return reply(finding("direction", BOTH), finding("magnitude", BOTH))
+
+    grader = SemanticGrader(Settings(**CONFIG), database, post_json=post)
+    repo = PilotRepository(database, grader)
+    with repo._connection(auth(who)) as (conn, owner):
+        assert not repo._can_grade(conn, owner)
+    consent("granted")
+    mission = repo.today(auth(who), now=NOW)
+    manifest = repo.start(
+        auth(who), mission["id"], idempotency_key=str(uuid4()), request_hash="4" * 64, now=NOW
+    )
+    item = MissionManifestItem.model_validate(manifest["items"][0])
+    assert item.question_type == "short_answer"
+    if mode == "withdrawn":
+        consent("withdrawn")
+    op = uuid4()
+
+    def submit(user):
+        return repo.submit_attempt(
+            auth(user),
+            mission["id"],
+            item.id,
+            question_version_id=qid,
+            answer=ShortAnswerText(type="short_answer", text=BOTH),
+            client_operation_id=op,
+            request_hash="5" * 64,
+            answered_at=NOW,
+            offline_submission=False,
+            elapsed_ms=500,
+            app_version="test",
+            correlation_id=uuid4(),
+            now=NOW,
+        )
+
+    with pytest.raises(ApiError):
+        submit(other)
+    assert not calls
+    result = submit(who)
+    assert submit(who) == result
+    assert len(calls) == int(mode != "withdrawn")
+    assert result["influence_limited"]
+    assert result["outcome"] == ("recalled" if mode == "accepted" else "uncertain")
+    if mode != "accepted":
+        assert result["repair_action"] == "confirm_or_appeal"
+    with database.connect() as conn:
+        params = {"id": result["attempt_id"]}
+        evidence = conn.execute(
+            text("SELECT evidence_payload FROM grading_results WHERE attempt_id=:id"), params
+        ).scalar_one()
+        assert BOTH not in str(evidence)
+        assert ("semantic" in evidence) == (mode in {"accepted", "outage"})
+        payload = conn.execute(
+            text("SELECT payload FROM outbox_events WHERE aggregate_id=:id"), params
+        ).scalar_one()
+        assert payload["concept_grades"][0]["is_eligible"] == (mode == "accepted")
+        if mode == "accepted":
+            assert 0 < payload["concept_grades"][0]["confidence"] < 0.35

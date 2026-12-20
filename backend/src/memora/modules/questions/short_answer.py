@@ -1,7 +1,7 @@
 """Bounded short-answer claim evaluation.
 
-The MVP uses a deterministic phrase matcher. A model-backed evaluator can
-implement `ClaimEvaluator` later, but it may only supply bounded phrase citations.
+The deterministic matcher only accepts bounded rubric phrase citations.
+The semantic graph validates response offsets separately before aggregation.
 Claim identity, required status, weight, coverage and the final score are always
 derived from the stored rubric by the server.
 """
@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Protocol
 
+from memora.modules.questions.constants import MAX_SHORT_ANSWER_LENGTH
 from memora.modules.questions.models import ClaimRubricPayload, ClaimRule
 from memora.modules.questions.normalization import (
     contains_phrase,
@@ -21,7 +22,7 @@ from memora.modules.questions.normalization import (
 )
 
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
-MAX_SHORT_ANSWER_CHARS = 2000
+MAX_SHORT_ANSWER_CHARS = MAX_SHORT_ANSWER_LENGTH
 
 
 def sanitize_student_response(response: str, *, max_chars: int = MAX_SHORT_ANSWER_CHARS) -> str:
@@ -125,6 +126,10 @@ def evaluate_claims(
             )
         )
 
+    return summarize_claims(matches, rejected_claim_ids)
+
+
+def summarize_claims(matches: list[ClaimMatch], rejected_claim_ids: list[str]) -> ClaimEvaluation:
     required = [match for match in matches if match.required]
     return ClaimEvaluation(
         matches=tuple(matches),
