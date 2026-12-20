@@ -272,39 +272,78 @@ def _clean_text(raw: str, max_chars: int = MAX_PAGE_TEXT_CHARS) -> str:
     return _CONTROL_CHAR_RE.sub("", raw).strip()[:max_chars]
 
 
-def _extract_pdf_page_texts(payload: bytes) -> list[str]:
-    """Extract readable text literals from PDF streams safely with bounded zlib inflation."""
-    texts: list[str] = []
-    total_decompressed = 0
+_PDF_OBJ_RE = re.compile(rb"(\d+)\s+\d+\s+obj\b(.*?)endobj", re.DOTALL)
+_PDF_CONTENTS_REF_RE = re.compile(rb"/Contents\s+(\d+)\s+\d+\s+R")
 
-    for match in _PDF_STREAM_RE.finditer(payload):
-        stream = match.group(1)
-        data = stream
-        if stream.startswith(b"\x78"):
-            decompressor = zlib.decompressobj()
-            try:
-                data = decompressor.decompress(stream, MAX_DECOMPRESSED_STREAM_BYTES + 1)
-            except zlib.error:
-                continue
-            total_decompressed += len(data)
-            if (
-                len(data) > MAX_DECOMPRESSED_STREAM_BYTES
-                or total_decompressed > MAX_DECOMPRESSED_STREAM_BYTES
-            ):
-                raise DocumentParsingError(
-                    422,
-                    "validation_failed",
-                    "The uploaded PDF exceeds safe decompression limits.",
-                    "correct_input",
-                )
 
-        literals = _PDF_TEXT_LITERAL_RE.findall(data)
-        if literals:
-            joined = " ".join(lit.decode("latin-1", errors="ignore") for lit in literals)
-            cleaned = _clean_text(joined)
+def _decode_stream_text(stream: bytes, total_decompressed: list[int]) -> str:
+    data = stream
+    if stream.startswith(b"\x78"):
+        decompressor = zlib.decompressobj()
+        try:
+            data = decompressor.decompress(stream, MAX_DECOMPRESSED_STREAM_BYTES + 1)
+        except zlib.error:
+            return ""
+        total_decompressed[0] += len(data)
+        if (
+            len(data) > MAX_DECOMPRESSED_STREAM_BYTES
+            or total_decompressed[0] > MAX_DECOMPRESSED_STREAM_BYTES
+        ):
+            raise DocumentParsingError(
+                422,
+                "validation_failed",
+                "The uploaded PDF exceeds safe decompression limits.",
+                "correct_input",
+            )
+    literals = _PDF_TEXT_LITERAL_RE.findall(data)
+    if not literals:
+        return ""
+    joined = " ".join(lit.decode("latin-1", errors="ignore") for lit in literals)
+    return _clean_text(joined)
+
+
+def _extract_pdf_page_texts(payload: bytes, page_count: int | None = None) -> list[str]:
+    """Extract readable text literals mapped to their owning PDF /Type /Page objects."""
+    total_decompressed = [0]
+    objects = list(_PDF_OBJ_RE.finditer(payload))
+
+    page_numbers: list[int] = []
+    contents_to_page_idx: dict[int, int] = {}
+    streams_by_obj: dict[int, str] = {}
+    current_page_idx: int | None = None
+    sequential_streams: dict[int, list[str]] = {}
+
+    for match in objects:
+        obj_num = int(match.group(1))
+        body = match.group(2)
+        if _PDF_PAGE_RE.search(body):
+            page_idx = len(page_numbers)
+            page_numbers.append(obj_num)
+            current_page_idx = page_idx
+            for ref_match in _PDF_CONTENTS_REF_RE.finditer(body):
+                contents_to_page_idx[int(ref_match.group(1))] = page_idx
+            continue
+        stream_match = _PDF_STREAM_RE.search(body)
+        if stream_match:
+            cleaned = _decode_stream_text(stream_match.group(1), total_decompressed)
             if cleaned:
-                texts.append(cleaned)
+                streams_by_obj[obj_num] = cleaned
+                if current_page_idx is not None:
+                    sequential_streams.setdefault(current_page_idx, []).append(cleaned)
 
+    count = page_count if page_count is not None else max(1, len(page_numbers))
+    texts = [""] * count
+
+    if contents_to_page_idx:
+        for obj_num, cleaned in streams_by_obj.items():
+            pidx = contents_to_page_idx.get(obj_num)
+            if pidx is not None and 0 <= pidx < count:
+                texts[pidx] = f"{texts[pidx]}\n{cleaned}".strip() if texts[pidx] else cleaned
+        return texts
+
+    for pidx, parts in sequential_streams.items():
+        if 0 <= pidx < count:
+            texts[pidx] = "\n".join(parts)
     return texts
 
 
