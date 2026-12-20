@@ -417,6 +417,16 @@ def test_privacy_deletion_deletes_learner_data_and_verifies_absence(database: En
             """,
         ):
             conn.execute(text(statement), upload_params)
+        conn.execute(
+            text("""
+            INSERT INTO background_jobs(job_type, owner_user_id, resource_type, resource_id,
+                dedupe_key, status, max_attempts, available_at, payload)
+            VALUES ('ingestion.extract', :user_id, 'learning_update', :update_id,
+                gen_random_uuid()::text, 'succeeded', 5, now(),
+                '{"workflow":"ingestion.v1.verify"}'::jsonb)
+        """),
+            upload_params,
+        )
         get_privacy_object_storage().put_object(object_key, b"test", "application/pdf")
         conn.execute(
             text(
@@ -586,6 +596,14 @@ def test_privacy_deletion_deletes_learner_data_and_verifies_absence(database: En
                 text("SELECT count(*) FROM user_profiles WHERE user_id = :u"), {"u": user_id}
             )
             == 0
+        )
+
+        assert not conn.scalar(
+            text("""
+            SELECT EXISTS(SELECT 1 FROM background_jobs
+                WHERE resource_id = :id AND payload ? 'workflow')
+        """),
+            {"id": learning_update_id},
         )
 
         # User is deleted and OIDC identity is irreversibly detached
