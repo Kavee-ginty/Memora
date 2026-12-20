@@ -1513,6 +1513,71 @@ def test_gateway_worker_disposition(
                     assert maximum == 5
 
 
+@pytest.mark.parametrize("expire_during_call", [False, True])
+def test_graph_rejects_expired_update_before_sweep(worker_context, monkeypatch, expire_during_call):
+    ctx = worker_context
+    worker = ctx["worker"]
+    update = ctx["service"].create(
+        ctx["auth"],
+        CreateLearningUpdateRequest(
+            subject_id=PHYSICS_SUBJECT_ID,
+            input_type="manual_text",
+            learned_at=datetime.now(UTC),
+            client_operation_id=uuid4(),
+            manual_text="Acceleration and Velocity in Mechanics.",
+        ),
+        idempotency_key=str(uuid4()),
+    )
+    job = worker._claim_job()
+    assert job and job["resource_id"] == update.id
+    params = {"id": update.id}
+
+    def expire():
+        with ctx["engine"].begin() as conn:
+            conn.execute(
+                text("UPDATE learning_updates SET expires_at=clock_timestamp() WHERE id=:id"),
+                params,
+            )
+
+    calls = 0
+    original = worker.extractor.extract
+
+    def extract(**kwargs):
+        nonlocal calls
+        calls += 1
+        result = original(**kwargs)
+        assert result
+        expire()
+        return result
+
+    monkeypatch.setattr(worker.extractor, "extract", extract)
+    if not expire_during_call:
+        expire()
+    worker._run_graph(job)
+    assert calls == int(expire_during_call)
+    with ctx["engine"].connect() as conn:
+        status, payload = conn.execute(
+            text("SELECT status, payload FROM background_jobs WHERE id=:id"), {"id": job["id"]}
+        ).one()
+        assert status == "cancelled"
+        assert "workflow" not in payload
+        assert (
+            conn.scalar(text("SELECT status FROM learning_updates WHERE id=:id"), params)
+            == "processing"
+        )
+        assert not conn.scalar(
+            text("SELECT count(*) FROM extraction_candidates WHERE learning_update_id=:id"),
+            params,
+        )
+        assert not conn.scalar(
+            text(
+                "SELECT count(*) FROM outbox_events WHERE aggregate_id=:id "
+                "AND event_type='ingestion.verification_required'"
+            ),
+            params,
+        )
+
+
 @pytest.mark.parametrize("failure", ["crash", "unsupported_version"])
 def test_graph_extraction_checkpoint(worker_context, monkeypatch, failure):
     ctx = worker_context

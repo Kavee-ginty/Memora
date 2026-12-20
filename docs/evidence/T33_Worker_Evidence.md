@@ -30,8 +30,12 @@ effects and outbox events. It cannot guarantee a single provider charge.
 
 ## Operations
 
-Apply Alembic revision `20261220_0018` before starting updated workers. The
-trigger uses the caller's permissions and removes the cursor on expiry,
+Apply Alembic migrations through `20261220_0019` before starting updated workers.
+Revision 0019 checks the update deadline when loading extraction input and
+again when transitioning to verification. If the deadline passes during
+extraction, the worker cancels the claim without publishing candidates.
+Scheduled reconciliation still handles cleanup.
+The 0018 trigger uses the caller's permissions and removes the cursor on expiry,
 discard or physical deletion. It cancels outstanding extraction claims.
 No new grants, tables, credentials or public endpoints are needed.
 
