@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import json
 import logging
 import os
 from datetime import UTC, datetime, timedelta
@@ -17,6 +16,7 @@ from pydantic import SecretStr
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
+from gateway_fixtures import candidate, completion, provider_for
 from memora.api.security import AuthContext, AuthenticatedRequest
 from memora.api.v1.schemas.ingestion import CreateLearningUpdateRequest
 from memora.core.config import Settings
@@ -26,7 +26,6 @@ from memora.modules.ingestion.extraction import (
     ExtractedCandidate,
     ExtractionUnavailable,
     NoExtractableContent,
-    OpenRouterExtractionProvider,
 )
 from memora.modules.ingestion.repository import IngestionRepository
 from memora.modules.ingestion.service import IngestionService, ManualTextProtector
@@ -363,42 +362,9 @@ def test_deterministic_extraction_fails_closed_for_binary_and_empty() -> None:
 
 
 def test_openrouter_extraction_provider_success_and_resilience() -> None:
-    mock_response = {
-        "choices": [
-            {
-                "message": {
-                    "content": json.dumps(
-                        {
-                            "candidates": [
-                                {
-                                    "candidate_type": "concept",
-                                    "payload": {"title": "Kinematics"},
-                                    "source_locator": {"kind": "page", "page": 1},
-                                    "confidence": 0.95,
-                                },
-                                {
-                                    "candidate_type": "formula",
-                                    "payload": {"title": "v = u + a t"},
-                                    "confidence": 1.5,  # Needs clamping to 1.0
-                                },
-                                {
-                                    "candidate_type": "unsupported_type",
-                                    "payload": {"title": "Bad"},
-                                    "confidence": 0.5,
-                                },
-                            ]
-                        }
-                    )
-                }
-            }
-        ]
-    }
-
-    provider = OpenRouterExtractionProvider(
-        api_key="test-key",
-        model="openrouter/auto",
-        post_json=lambda url, payload, api_key, timeout: mock_response,
-    )
+    formula = {**candidate("v = u + a t"), "candidate_type": "formula", "confidence": 1.0}
+    mock_response = completion(candidate("Kinematics"), formula)
+    provider = provider_for(lambda *args: mock_response)
 
     candidates = provider.extract(
         manual_text="kinematics notes",
@@ -408,33 +374,27 @@ def test_openrouter_extraction_provider_success_and_resilience() -> None:
         aliases=[],
     )
 
-    assert len(candidates) == 2  # unsupported_type filtered out
+    assert len(candidates) == 2
     assert candidates[0].candidate_type == "concept"
     assert candidates[0].confidence == 0.95
     assert candidates[1].candidate_type == "formula"
-    assert candidates[1].confidence == 1.0  # Clamped to 1.0
-    assert candidates[1].source_locator == {"kind": "page", "page": 1}  # Fallback locator
+    assert candidates[1].confidence == 1.0
+    assert candidates[1].source_locator == {
+        "kind": "text_range",
+        "start": 0,
+        "end": 1,
+        "schema_version": "1",
+    }
 
 
 def test_openrouter_resolves_only_unambiguous_approved_concept_ids() -> None:
     def respond(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> dict[str, Any]:
-        assert payload["response_format"] == {"type": "json_object"}
+        assert payload["response_format"]["type"] == "json_schema"
+        assert payload["response_format"]["json_schema"]["strict"] is True
         assert "payload must be a JSON object" in payload["messages"][1]["content"][0]["text"]
-        items = [
-            {
-                "candidate_type": "concept",
-                "payload": {"title": title, "concept_id": "fake", "concept_version_id": "fake"},
-            }
-            for title in (" velocity ", "Unknown", "Shared")
-        ]
-        content = json.dumps({"candidates": items})
-        return {"choices": [{"message": {"content": content}}]}
+        return completion(*(candidate(title) for title in (" velocity ", "Unknown", "Shared")))
 
-    provider = OpenRouterExtractionProvider(
-        api_key="test-key",
-        model="openrouter/auto",
-        post_json=respond,
-    )
+    provider = provider_for(respond)
     candidates = provider.extract(
         manual_text="Synthetic",
         file_bytes=None,
@@ -447,21 +407,16 @@ def test_openrouter_resolves_only_unambiguous_approved_concept_ids() -> None:
     )
     assert candidates[0].payload["concept_id"] == "0"
     assert candidates[0].payload["concept_version_id"] == "10"
-    for candidate in candidates[1:]:
-        assert "concept_id" not in candidate.payload
-        assert "concept_version_id" not in candidate.payload
+    for unmatched in candidates[1:]:
+        assert "concept_id" not in unmatched.payload
+        assert "concept_version_id" not in unmatched.payload
 
 
 def test_openrouter_extraction_provider_error_handling() -> None:
     def _failing_post(*args: Any, **kwargs: Any) -> Any:
         raise TimeoutError("Connection timed out")
 
-    provider = OpenRouterExtractionProvider(
-        api_key="test-key",
-        model="openrouter/auto",
-        post_json=_failing_post,
-    )
-
+    provider = provider_for(_failing_post)
     with pytest.raises(ExtractionUnavailable):
         provider.extract(
             manual_text="kinematics",
@@ -1479,3 +1434,80 @@ def test_delete_failure_records_no_proof(worker_context: dict[str, Any]) -> None
         assert del_job is not None
         assert del_job["status"] == "retry_wait"
         assert del_job["last_error_code"] == "deletion_failed"
+
+
+@pytest.mark.parametrize("scenario", ["valid", "bad_schema", "outage"])
+def test_gateway_worker_disposition(
+    worker_context: dict[str, Any], scenario: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from gateway_fixtures import ROUTE
+    from memora.core.resilience import CIRCUIT_BREAKERS, CircuitBreaker, PostgresBudget
+    from memora.modules.ingestion.extraction import OpenRouterExtractionProvider
+
+    breaker = CircuitBreaker("openrouter")
+    monkeypatch.setattr(CIRCUIT_BREAKERS, "get", lambda name: breaker)
+    engine = worker_context["engine"]
+    update = worker_context["service"].create(
+        worker_context["auth"],
+        CreateLearningUpdateRequest(
+            subject_id=PHYSICS_SUBJECT_ID,
+            input_type="manual_text",
+            learned_at=datetime.now(UTC),
+            client_operation_id=uuid4(),
+            manual_text="Synthetic notes",
+        ),
+        idempotency_key=str(uuid4()),
+    )
+    calls = 0
+
+    def post(*args: Any) -> dict:
+        nonlocal calls
+        calls += 1
+        if scenario == "outage":
+            raise TimeoutError
+        item = candidate()
+        if scenario == "bad_schema":
+            item["payload"]["concept_id"] = str(uuid4())
+        return completion(item)
+
+    worker = worker_context["worker"]
+    worker.extractor = OpenRouterExtractionProvider(
+        route=ROUTE,
+        api_key=SecretStr("synthetic"),
+        budget=PostgresBudget(engine, 2_000_000),
+        post_json=post,
+    )
+    for attempt in range(1, 6 if scenario == "outage" else 2):
+        assert worker.run_once()
+        with engine.begin() as conn:
+            status, count, maximum = conn.execute(
+                text(
+                    "SELECT status,attempt_count,max_attempts FROM background_jobs "
+                    "WHERE resource_id=:id AND job_type='ingestion.extract'"
+                ),
+                {"id": update.id},
+            ).one()
+            assert count == calls == attempt
+            rows = conn.execute(
+                text(
+                    "SELECT model_key,prompt_version,schema_version "
+                    "FROM extraction_candidates WHERE learning_update_id=:id"
+                ),
+                {"id": update.id},
+            ).all()
+            if scenario == "valid":
+                assert status == "succeeded"
+                assert rows == [(ROUTE.model, "ingestion-openrouter-v3", "1")]
+            else:
+                assert rows == []
+                if scenario == "bad_schema":
+                    assert status == "failed"
+                elif attempt < maximum:
+                    assert status == "retry_wait"
+                    conn.execute(
+                        text("UPDATE background_jobs SET available_at=now() WHERE resource_id=:id"),
+                        {"id": update.id},
+                    )
+                else:
+                    assert status == "dead_lettered"
+                    assert maximum == 5

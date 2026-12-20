@@ -64,7 +64,7 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T29 | Staging release and UAT | Blocked | - | 4 | T24, T26, T27, T28 | `task/T29-staging-uat` | Release |
 | T30 | Pilot fixes and release candidate | Blocked | - | 5 | T29 | `task/T30-release-candidate` | Repository-wide |
 | T31 | Production pilot launch | Blocked | - | 2 | T30 | `task/T31-pilot-launch` | Release operations |
-| T32 | OpenRouter gateway and structured outputs | **Ready** | - | 4 | T09, T20, T23 | `task/T32-ai-gateway` | Backend AI |
+| T32 | OpenRouter gateway and structured outputs | **In Progress** | Ginodh | 4 | T09, T20, T23 | `task/T32-ai-gateway` | Backend AI |
 | T33 | LangGraph worker and checkpoints | Blocked | - | 4 | T09, T20, T32 | `task/T33-langgraph-worker` | Worker |
 | T34 | Secure document parsing and OCR | **Ready** | - | 6 | T09, T20, T23 | `task/T34-document-parsing` | Ingestion |
 | T35 | Private embeddings and vector indexing | **Ready** | - | 5 | T04, T08, T12, T23, T24 | `task/T35-private-embeddings` | Data and ML |
@@ -195,7 +195,7 @@ Keep T26 In Progress while either phase is outstanding. Apply the full acceptanc
 
 ### AI pipeline (T32-T42)
 
-T32-T42 correspond to AI01-AI11 in proposal order. All are future work. T32, T34 and T35 build on T23 security controls. T41 establishes evaluation gates in parallel with graph development. T42 applies them before T26B. Existing domain services retain authority over all state changes.
+T32-T42 correspond to AI01-AI11 in proposal order. T32, T34 and T35 build on T23 security controls. T41 establishes evaluation gates in parallel with graph development. T42 applies them before T26B. Existing domain services retain authority over all state changes.
 
 | ID | Required work and deliverables | Acceptance gate | Main authorities |
 | --- | --- | --- | --- |
@@ -427,7 +427,7 @@ T28-T31 remain Blocked. T29 still requires T26 and T28.
 T10 ([PR #50](https://github.com/Kavee-ginty/Memora/pull/50)) and
 T19 ([PR #55](https://github.com/Kavee-ginty/Memora/pull/55)) are Done.
 All eight T26A dependencies are complete. T42 gates only T26B within T26.
-T32, T34 and T35 are Ready for parallel work. T33 and T36-T42 remain Blocked. T28 still depends on T26.
+T32 (Ginodh) is In Progress. T34 and T35 are Ready for parallel work. T33 and T36-T42 remain Blocked. T28 still depends on T26.
 
 T22 completed in [PR #66](https://github.com/Kavee-ginty/Memora/pull/66)
 at [0f1edb2](https://github.com/Kavee-ginty/Memora/commit/0f1edb21e6625826ade4c6c83e8a89e8972027fc).

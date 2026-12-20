@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from gateway_fixtures import candidate, completion, provider_for
 from memora.api.rate_limit import (
     RATE_LIMITER,
     QuotaRule,
@@ -19,7 +20,6 @@ from memora.api.rate_limit import (
 from memora.main import create_app
 from memora.modules.ingestion.extraction import (
     ExtractionUnavailable,
-    OpenRouterExtractionProvider,
     frame_untrusted_notes,
     sanitize_untrusted_text,
 )
@@ -316,25 +316,13 @@ def test_prompt_injection_delimiters_and_schema_rejection() -> None:
     def fake_post(url: str, payload: dict, api_key: str, timeout: int) -> dict:
         del url, api_key, timeout
         captured_payload.update(payload)
-        return {
-            "choices": [
-                {
-                    "message": {
-                        "content": (
-                            '{"candidates": [{"candidate_type": "formula", '
-                            '"payload": {"title": "F = ma", "due_at": "2099-01-01"}, '
-                            '"confidence": 0.9}], "unexpected_tool": "drop_db"}'
-                        )
-                    }
-                }
-            ]
-        }
+        response = completion(candidate())
+        response["choices"][0]["message"]["content"] = (
+            '{"candidates":[],"unexpected_tool":"drop_db"}'
+        )
+        return response
 
-    provider = OpenRouterExtractionProvider(
-        api_key="sk-or-test-key",
-        model="google/gemini-2.5-flash",
-        post_json=fake_post,
-    )
+    provider = provider_for(fake_post)
     with pytest.raises(ExtractionUnavailable):
         provider.extract(
             manual_text=injected,
@@ -345,43 +333,15 @@ def test_prompt_injection_delimiters_and_schema_rejection() -> None:
         )
     assert "<untrusted_student_notes>" in captured_payload["messages"][1]["content"][1]["text"]
 
-    # Also verify disallowed payload keys inside a candidate are dropped safely.
-    def fake_post_disallowed_key(url: str, payload: dict, api_key: str, timeout: int) -> dict:
-        del url, payload, api_key, timeout
-        return {
-            "choices": [
-                {
-                    "message": {
-                        "content": (
-                            '{"candidates": ['
-                            '{"candidate_type": "formula", '
-                            '"payload": {"title": "hack", "due_at": "2099-01-01"}, '
-                            '"confidence": 1.0},'
-                            '{"candidate_type": "formula", '
-                            '"payload": {"title": "F = ma", "statement": "F = ma"}, '
-                            '"confidence": 0.8}'
-                            "]}"
-                        )
-                    }
-                }
-            ],
-            "usage": {"prompt_tokens": 50, "completion_tokens": 20},
-        }
-
-    provider_2 = OpenRouterExtractionProvider(
-        api_key="sk-or-test-key",
-        model="google/gemini-2.5-flash",
-        post_json=fake_post_disallowed_key,
-    )
-    extracted = provider_2.extract(
-        manual_text="F = ma",
-        file_bytes=None,
-        media_type=None,
-        declared_name=None,
-        aliases=[],
-    )
-    assert len(extracted) == 1
-    assert extracted[0].payload["title"] == "F = ma"
+    # T32 rejects the entire batch, including any otherwise usable sibling.
+    bad = candidate("hack")
+    bad["payload"]["due_at"] = "2099-01-01"
+    good = {**candidate("F = ma"), "candidate_type": "formula"}
+    provider_2 = provider_for(lambda *args: completion(bad, good))
+    with pytest.raises(ExtractionUnavailable):
+        provider_2.extract(
+            manual_text="F = ma", file_bytes=None, media_type=None, declared_name=None, aliases=[]
+        )
 
 
 def test_short_answer_rejects_ungrounded_evaluator_injection() -> None:

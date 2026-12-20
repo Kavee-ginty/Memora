@@ -20,6 +20,7 @@ from sqlalchemy import Connection, Engine, text
 from memora.api.errors import ApiError
 from memora.core.config import Settings
 from memora.core.logging import correlation_id, log_context
+from memora.core.model_gateway import GatewayRejected
 from memora.core.telemetry import record_job_event, telemetry_span
 from memora.modules.ingestion.constants import (
     CANDIDATE_SCHEMA_VERSION,
@@ -182,7 +183,11 @@ class IngestionWorker:
         context = self._load_extraction_context(job)
         if context is None:
             return
-        candidates, failure = self._extract_candidates(context)
+        try:
+            candidates, failure = self._extract_candidates(context)
+        except GatewayRejected:
+            self._fail_extraction(job, context, "extraction_failed", allow_retry=False)
+            return
         if failure is not None:
             self._fail_extraction(job, context, failure)
             return
@@ -268,6 +273,8 @@ class IngestionWorker:
             candidates = self._extract_from_sources(context, sources, manual_text)
         except NoExtractableContent:
             return [], "no_extractable_content"
+        except GatewayRejected:
+            raise
         except ExtractionUnavailable:
             return [], "extraction_unavailable"
         except Exception:
@@ -483,12 +490,17 @@ class IngestionWorker:
             self._finish_job(connection, job, "succeeded", None)
 
     def _fail_extraction(
-        self, job: dict[str, Any], context: dict[str, Any], failure_code: str
+        self,
+        job: dict[str, Any],
+        context: dict[str, Any],
+        failure_code: str,
+        *,
+        allow_retry: bool = True,
     ) -> None:
         safe_code = failure_code if failure_code in FAILURE_CODES else "extraction_failed"
         logger.warning("ingestion extraction failed", extra={"failure_code": safe_code})
         update = context["update"]
-        retryable = safe_code in {
+        retryable = allow_retry and safe_code in {
             "extraction_failed",
             "source_unavailable",
             "extraction_unavailable",

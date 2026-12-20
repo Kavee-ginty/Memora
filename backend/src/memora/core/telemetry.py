@@ -408,6 +408,7 @@ def record_ai_event(
     task: str,
     model: str,
     prompt_version: str,
+    provider: str | None = None,
     tokens_in: int = 0,
     tokens_out: int = 0,
     validation_outcome: str = "ok",
@@ -420,6 +421,8 @@ def record_ai_event(
         "prompt_version": sanitize_label_value(prompt_version, max_len=32),
         "validation_outcome": sanitize_label_value(validation_outcome),
     }
+    if provider is not None:
+        labels["provider"] = sanitize_label_value(provider)
     REGISTRY.inc_counter("memora_ai_operations_total", labels)
     if tokens_in > 0:
         REGISTRY.inc_counter(

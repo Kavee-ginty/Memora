@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import ProgrammingError
 
+from gateway_fixtures import provider_for
 from memora.api.errors import ApiError
 from memora.core.audit import record_audit_event, sanitize_audit_metadata
 from memora.core.config import Settings
@@ -32,7 +33,6 @@ from memora.modules.identity.service import SupabaseAuthClient
 from memora.modules.ingestion.extraction import (
     DeterministicExtractionProvider,
     ExtractionUnavailable,
-    OpenRouterExtractionProvider,
     build_extraction_provider,
 )
 from memora.modules.ingestion.storage import S3ObjectStorage, StorageUnavailable
@@ -107,11 +107,7 @@ def test_openrouter_outage_trips_circuit_and_enforces_token_budget() -> None:
         calls += 1
         raise TimeoutError("upstream timeout")
 
-    provider = OpenRouterExtractionProvider(
-        api_key="sk-or-test-key",
-        model="google/gemini-2.5-flash",
-        post_json=failing_post,
-    )
+    provider = provider_for(failing_post)
     for _ in range(5):
         with pytest.raises(ExtractionUnavailable):
             provider.extract(

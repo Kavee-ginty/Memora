@@ -45,8 +45,12 @@ The data rules follow TRD 18.2. Production data must never be copied into local,
 | `MEMORA_CONSENT_*_VERSION` | Yes in staging and production | Approved current policy versions; `unapproved-*` placeholders are rejected |
 | `MEMORA_INGESTION_ENCRYPTION_KEY` | No (defaults to deterministic local fallback) | Base64-encoded 32-byte AES-256-GCM key for manual text encryption |
 | `MEMORA_EXTRACTION_PROVIDER` | No | One of `deterministic` or `openrouter`; defaults to `deterministic` |
-| `MEMORA_OPENROUTER_API_KEY` | When provider is `openrouter` | Secret-manager token for LLM candidate extraction |
-| `MEMORA_OPENROUTER_MODEL` | No | Model identifier on OpenRouter; e.g. `google/gemini-2.5-flash` |
+| `MEMORA_OPENROUTER_API_KEY` | When OpenRouter extraction is enabled | Secret-manager token for LLM candidate extraction |
+| `MEMORA_OPENROUTER_MODEL` | When OpenRouter extraction is enabled | Exact model ID on the approved route |
+| `MEMORA_OPENROUTER_EXTRACTION_ROUTE` | When OpenRouter extraction is enabled | [Reviewed route JSON](runbooks/T32_Model_Gateway.md) including the provider, model, allowed media and privacy decision |
+| `MEMORA_AI_EXTRACTION_ENABLED` | No | Default true. False forces deterministic text extraction |
+| `MEMORA_OPENROUTER_TIMEOUT_SECONDS` | No | 5 to 90 seconds, default 60 |
+| `MEMORA_AI_DAILY_TOKEN_BUDGET` | No | Shared UTC daily cap, default 2,000,000 |
 | `MEMORA_OBJECT_STORAGE_PROVIDER` | Yes in staging and production | One of `memory` or `s3`; deployed environments require `s3` |
 | `MEMORA_OBJECT_STORAGE_BUCKET` | When provider is `s3` | S3 bucket name for temporary source uploads |
 | `MEMORA_OBJECT_STORAGE_ENDPOINT` | No | Custom S3 endpoint URL for MinIO, Cloudflare R2, etc. |
