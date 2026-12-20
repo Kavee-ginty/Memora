@@ -161,6 +161,36 @@ def report(dataset: Dataset, run: Run) -> dict:
     }
 
 
+def combine_runs(dataset: Dataset, runs: Sequence[Run], review_ref: str) -> Run:
+    """Build one consistently versioned evaluation from separately reviewed case batches."""
+    if not runs:
+        raise ValueError("at least one run is required")
+    case_areas = {case.id: case.area for case in dataset.cases}
+    first = runs[0]
+    routes = {}
+    observations = {}
+    for run in runs:
+        report(dataset, run)
+        if run.mode != first.mode:
+            raise ValueError("measured and rehearsal runs cannot be combined")
+        if run.observations.keys() & observations.keys():
+            raise ValueError("a case was recorded in multiple runs")
+        for area in {case_areas[case_id] for case_id in run.observations}:
+            route = run.routes[area]
+            if area in routes and routes[area] != route:
+                raise ValueError("an area has conflicting model, prompt or workflow versions")
+            routes[area] = route
+        observations.update(run.observations)
+    return Run(
+        dataset_digest=first.dataset_digest,
+        evaluator=first.evaluator,
+        mode=first.mode,
+        review_ref=review_ref,
+        routes=routes,
+        observations=observations,
+    )
+
+
 def promotion_failures(
     dataset: Dataset, policy: Policy, baseline: Run, candidate: Run, target: Release
 ) -> list[str]:
@@ -221,7 +251,7 @@ def _read[T: Document](model: type[T], path: Path) -> T:
             raise ValueError("duplicate document field")
         return result
 
-    data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_pairs)
+    data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_pairs)
     return model.model_validate(data)
 
 
@@ -232,7 +262,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     case_parser.add_argument("id")
     report_parser = commands.add_parser("report", help="Score recorded observations offline")
     report_parser.add_argument("run", type=Path)
-    for command in (case_parser, report_parser):
+    combine = commands.add_parser("combine", help="Combine separately recorded case batches")
+    combine.add_argument("--review-ref", required=True)
+    combine.add_argument("runs", nargs="+", type=Path)
+    for command in (case_parser, report_parser, combine):
         command.add_argument("--dataset", type=Path, default=CATALOG / "physics-v1.json")
     gate = commands.add_parser("gate", help="Fail unless the full reviewed promotion gate passes")
     gate.add_argument("--policy", type=Path, default=CATALOG / "thresholds-v1.json")
@@ -253,6 +286,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             }
         elif args.command == "report":
             output = report(dataset, _read(Run, args.run))
+        elif args.command == "combine":
+            output = combine_runs(
+                dataset, [_read(Run, path) for path in args.runs], args.review_ref
+            ).model_dump(mode="json")
         else:
             failures = promotion_failures(
                 dataset,
