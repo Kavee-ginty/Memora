@@ -38,6 +38,11 @@ from memora.modules.ingestion.extraction import (
     NoExtractableContent,
     build_extraction_provider,
 )
+from memora.modules.ingestion.parsing import (
+    DocumentParsingError,
+    ScannerUnavailableError,
+    parse_document,
+)
 from memora.modules.ingestion.service import ManualTextProtector
 from memora.modules.ingestion.storage import ObjectStorage, StorageUnavailable, build_object_storage
 from memora.modules.ingestion.validation import validate_upload_bytes
@@ -339,8 +344,15 @@ class IngestionWorker:
                     maximum=self.settings.upload_max_bytes,
                     expected_sha256=upload["content_sha256"] or "",
                 )
+                parse_document(
+                    payload=file_bytes,
+                    declared_media_type=upload["declared_media_type"],
+                    require_scanner=False,
+                )
             except StorageUnavailable:
                 return [], "source_unavailable"
+            except (DocumentParsingError, ScannerUnavailableError) as exc:
+                return [], "source_unavailable" if exc.retryable else exc.code
             except ApiError as exc:
                 return [], "source_unavailable" if exc.retryable else exc.code
             sources.append((upload, file_bytes))
