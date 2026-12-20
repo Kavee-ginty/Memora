@@ -14,6 +14,7 @@ Run from the repository root with the locked backend dependencies installed.
 $env:PYTHONPATH = "backend/src"
 python -m memora.ai_evaluation case explain-energy
 python -m memora.ai_evaluation report content/evaluations/rehearsal-v1.json
+python -m memora.ai_evaluation report content/evaluations/offline-baseline-v1.json
 ```
 
 For a manual check, use `case` to open the input and rubric. Send only the input
@@ -36,6 +37,17 @@ for each candidate model or prompt. Preserve model responses separately only
 where authorized for the synthetic evaluation workspace. Reports publish scores
 and safe metadata.
 
+If the evaluated workflows produce separate case batches, combine them under
+one review reference before reporting or gating. Preserve the individual run
+files with the review record. The combiner rejects duplicate cases, different
+dataset versions, a mixture of rehearsal and measured runs, and conflicting
+model, prompt, or workflow versions for an area.
+
+```powershell
+python -m memora.ai_evaluation combine --review-ref BASELINE-REVIEW-ID extraction.json mapping.json generation.json grading.json explanations.json | Set-Content combined-baseline.json -Encoding utf8
+python -m memora.ai_evaluation report combined-baseline.json
+```
+
 ### Rehearsal baseline
 
 The [worked observations](../../../content/evaluations/rehearsal-v1.json) give
@@ -53,6 +65,12 @@ per area and uses the following evaluated answers.
 The report has four passing cases, one incomplete explanation, and 23 unmeasured
 cases. Latency and cost are blank. Measured baseline and candidate runs on the
 complete suite are required for release.
+
+The [full offline baseline](../../../content/evaluations/offline-baseline-v1.json)
+exercises all 28 checks using authored responses. Its scores validate reporting
+and rubric mechanics. Provider quality, latency and pricing require separate
+measured evidence. See the [T41 verification record](../../evidence/T41_AI_Evaluation_Evidence.md)
+for the results and the evidence needed to close the task.
 
 ## Promotion gate
 
