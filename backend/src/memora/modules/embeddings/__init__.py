@@ -1,0 +1,39 @@
+"""Private embedding client and idempotent vector indexing (T35)."""
+
+from memora.modules.embeddings.client import (
+    DEFAULT_MODEL_KEY,
+    EMBEDDING_DIMENSIONS,
+    MAX_PRIVATE_FRAGMENT_CHARS,
+    EmbeddingAccessError,
+    EmbeddingClient,
+    EmbeddingConfigError,
+    EmbeddingValidationError,
+    PrivateNemotronEmbeddingClient,
+    content_hash,
+    validate_vector,
+)
+from memora.modules.embeddings.indexer import (
+    EmbeddingTarget,
+    IndexCoverageReport,
+    IndexItem,
+    VectorIndexStore,
+    index_items,
+)
+
+__all__ = [
+    "DEFAULT_MODEL_KEY",
+    "EMBEDDING_DIMENSIONS",
+    "MAX_PRIVATE_FRAGMENT_CHARS",
+    "EmbeddingAccessError",
+    "EmbeddingClient",
+    "EmbeddingConfigError",
+    "EmbeddingTarget",
+    "EmbeddingValidationError",
+    "IndexCoverageReport",
+    "IndexItem",
+    "PrivateNemotronEmbeddingClient",
+    "VectorIndexStore",
+    "content_hash",
+    "index_items",
+    "validate_vector",
+]
