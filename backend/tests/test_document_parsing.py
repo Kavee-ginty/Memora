@@ -89,10 +89,65 @@ def test_multipage_pdf_preserves_page_provenance_and_cleans_derivatives() -> Non
             assert loc["page"] == page.page_number
             assert loc["derivative_id"].startswith("drv_")
 
-    # Derivatives are reconciled and deleted on success.
-    assert len(deleted) == 2
-    assert len(doc.cleanup_records) == 2
+    # Native text pages share one document-level derivative within the 20-cap.
+    assert len(deleted) == 1
+    assert len(doc.cleanup_records) == 1
     assert all(r.outcome == CleanupOutcome.SUCCESS and r.deleted for r in doc.cleanup_records)
+
+
+def test_mixed_page_pdf_maps_streams_to_owning_pages() -> None:
+    pdf = _make_pdf(["", "second page"])
+    ocr = _StubOcrProvider(OcrResult(text="ocr page one", confidence=0.6))
+
+    doc = parse_document(payload=pdf, declared_media_type="application/pdf", ocr_provider=ocr)
+
+    assert doc.page_count == 2
+    assert ocr.calls == [1]
+    assert doc.pages[0].is_scanned is True
+    assert "ocr page one" in doc.pages[0].text
+    assert doc.pages[1].is_scanned is False
+    assert "second page" in doc.pages[1].text
+
+
+def test_thirty_page_text_pdf_stays_within_derivative_cap() -> None:
+    pdf = _make_pdf([f"Physics note page {i}" for i in range(1, MAX_DOCUMENT_PAGES + 1)])
+    deleted: list[str] = []
+
+    doc = parse_document(
+        payload=pdf,
+        declared_media_type="application/pdf",
+        derivative_deleter=lambda did: (deleted.append(did) or True),
+    )
+
+    assert doc.page_count == MAX_DOCUMENT_PAGES
+    assert len(deleted) == 1
+    assert all(r.deleted for r in doc.cleanup_records)
+
+
+def test_derivative_tracker_requires_deleter_and_retries_failed_deletes() -> None:
+    tracker = DerivativeTracker()
+    d1 = tracker.register()
+
+    # Without a deleter, deletion is never falsely reported as succeeded.
+    records_no_del = tracker.reconcile(CleanupOutcome.FAILURE)
+    assert records_no_del[-1].deleted is False
+    assert records_no_del[-1].reason == "no_deleter_configured"
+    assert tracker.derivative_ids == (d1,)
+
+    # A failed delete retains the ID for durable retry.
+    records_fail = tracker.reconcile(CleanupOutcome.FAILURE, deleter=lambda _did: False)
+    assert records_fail[-1].deleted is False
+    assert tracker.derivative_ids == (d1,)
+
+    # Retry succeeds and clears the tracked ID.
+    retried: list[str] = []
+    records_ok = tracker.reconcile(
+        CleanupOutcome.FAILURE,
+        deleter=lambda did: (retried.append(did) or True),
+    )
+    assert retried == [d1]
+    assert records_ok[-1].deleted is True
+    assert tracker.derivative_ids == ()
 
 
 def test_scanned_pdf_routes_through_ocr_and_flags_uncertainty() -> None:
