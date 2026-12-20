@@ -41,11 +41,16 @@ from memora.modules.ingestion.extraction import (
 from memora.modules.ingestion.service import ManualTextProtector
 from memora.modules.ingestion.storage import ObjectStorage, StorageUnavailable, build_object_storage
 from memora.modules.ingestion.validation import validate_upload_bytes
+from memora.worker.workflows import Step, run_ingestion
 
 logger = logging.getLogger(__name__)
 LEASE_SECONDS = 120
 RECONCILE_INTERVAL_SECONDS = 60
 DELETER_VERSION = "ingestion-deleter-v1"
+
+
+class LeaseLost(Exception):
+    """Roll back domain writes if a lease expires during the transaction."""
 
 
 class IngestionWorker:
@@ -93,7 +98,7 @@ class IngestionWorker:
             )
             try:
                 if job_type == JOB_EXTRACT:
-                    self._handle_extract(job)
+                    self._run_graph(job)
                     return True
                 if job_type == JOB_DELETE_UPLOAD:
                     self._handle_delete(job)
@@ -102,8 +107,10 @@ class IngestionWorker:
                     self._handle_reconcile(job)
                     return True
                 self._retry_or_fail(job, "unsupported_job_type")
+            except LeaseLost:
+                return True
             except Exception:
-                logger.exception("ingestion job failed safely", extra={"job_id": str(job["id"])})
+                logger.error("ingestion job failed safely", extra={"job_id": str(job["id"])})
                 self._retry_or_fail(job, "internal_error")
             return True
 
@@ -140,7 +147,7 @@ class IngestionWorker:
                         WHERE background_jobs.id = next_job.id
                         RETURNING background_jobs.id, job_type, owner_user_id,
                                   resource_type, resource_id, attempt_count,
-                                  max_attempts, payload,
+                                  max_attempts, payload, background_jobs.row_version,
                                   GREATEST(0, EXTRACT(EPOCH FROM now() - available_at))
                                       AS queue_age_seconds
                         """),
@@ -173,11 +180,77 @@ class IngestionWorker:
                 text(
                     "SELECT 1 FROM background_jobs "
                     "WHERE id = :id AND status = 'leased' AND lease_owner = :owner "
-                    "FOR UPDATE"
+                    "AND lease_expires_at > clock_timestamp() AND row_version = :version "
+                    "AND owner_user_id IS NOT DISTINCT FROM :user_id "
+                    "AND resource_type = :resource_type AND resource_id = :resource_id "
+                    "AND job_type = :job_type FOR UPDATE"
                 ),
-                {"id": job["id"], "owner": self.worker_id},
+                {
+                    "id": job["id"],
+                    "owner": self.worker_id,
+                    "version": job["row_version"],
+                    "user_id": job["owner_user_id"],
+                    "resource_type": job["resource_type"],
+                    "resource_id": job["resource_id"],
+                    "job_type": job["job_type"],
+                },
             )
         )
+
+    def _run_graph(self, job: dict[str, Any]) -> None:
+        run_ingestion(
+            restore=lambda: self._restore_step(job),
+            extract=lambda: self._handle_extract(job),
+            resume=lambda: self._resume_verification(job),
+        )
+
+    def _restore_step(self, job: dict[str, Any]) -> Step:
+        with self.engine.begin() as connection:
+            self._scope(connection, job["owner_user_id"])
+            if not self._lease_still_held(connection, job):
+                return "stop"
+            cursor = connection.scalar(
+                text("SELECT payload->'workflow' FROM background_jobs WHERE id = :id"),
+                {"id": job["id"]},
+            )
+            if (
+                not job["owner_user_id"]
+                or job["job_type"] != JOB_EXTRACT
+                or job["resource_type"] != "learning_update"
+                or cursor not in (None, "ingestion.v1.extract", "ingestion.v1.verify")
+                or job["attempt_count"] > job["max_attempts"]
+            ):
+                self._finish_job(connection, job, "dead_lettered", "extraction_failed")
+                return "stop"
+            if cursor is None:
+                connection.execute(
+                    text("""
+                        UPDATE background_jobs SET payload = payload ||
+                            '{"workflow":"ingestion.v1.extract"}'::jsonb WHERE id = :id
+                    """),
+                    {"id": job["id"]},
+                )
+        return "verify" if cursor == "ingestion.v1.verify" else "extract"
+
+    def _resume_verification(self, job: dict[str, Any]) -> None:
+        # A redelivery cannot stand in for an authenticated human commit.
+        with self.engine.begin() as connection:
+            self._scope(connection, job["owner_user_id"])
+            if not self._lease_still_held(connection, job):
+                return
+            status = connection.scalar(
+                text(
+                    "SELECT memora_ingestion_context(:resource_id, :owner_user_id)"
+                    "->'update'->>'status'"
+                ),
+                job,
+            )
+            if status in ("verification_required", "committed"):
+                self._finish_job(
+                    connection, job, "succeeded", None, pause=status == "verification_required"
+                )
+            else:
+                self._finish_job(connection, job, "cancelled", None)
 
     def _handle_extract(self, job: dict[str, Any]) -> None:
         context = self._load_extraction_context(job)
@@ -197,12 +270,14 @@ class IngestionWorker:
         owner = job["owner_user_id"]
         with self.engine.begin() as connection:
             self._scope(connection, owner)
+            if not self._lease_still_held(connection, job):
+                return
             payload = connection.scalar(
                 text("SELECT memora_ingestion_context(:update_id, :user_id)"),
                 {"update_id": job["resource_id"], "user_id": owner},
             )
             if payload is None:
-                self._finish_job(connection, job, "succeeded", None)
+                self._finish_job(connection, job, "cancelled", None)
                 return
             update = dict(payload["update"])
             if update["status"] != "processing":
@@ -353,6 +428,15 @@ class IngestionWorker:
             self._scope(connection, update["user_id"])
             if not self._lease_still_held(connection, job):
                 return
+            if not connection.scalar(
+                text(
+                    "SELECT memora_ingestion_mark_update("
+                    ":update_id, :user_id, 'verification_required', NULL)"
+                ),
+                {"update_id": update["id"], "user_id": update["user_id"]},
+            ):
+                self._finish_job(connection, job, "cancelled", None)
+                return
             connection.execute(
                 text("""
                     DELETE FROM verification_requests
@@ -448,13 +532,6 @@ class IngestionWorker:
                         """),
                     {"upload_id": upload["id"]},
                 )
-            connection.execute(
-                text(
-                    "SELECT memora_ingestion_mark_update("
-                    ":update_id, :user_id, 'verification_required', NULL)"
-                ),
-                {"update_id": update["id"], "user_id": update["user_id"]},
-            )
             # T19 trigger: verification-needed push signal, written in the
             # same transaction as the status transition. Identifiers only —
             # never question text or candidate content.
@@ -487,7 +564,7 @@ class IngestionWorker:
                     ),
                 },
             )
-            self._finish_job(connection, job, "succeeded", None)
+            self._finish_job(connection, job, "succeeded", None, pause=True)
 
     def _fail_extraction(
         self,
@@ -523,19 +600,7 @@ class IngestionWorker:
                     "user_id": update["user_id"],
                 },
             )
-            if retryable:
-                connection.execute(
-                    text("""
-                        UPDATE background_jobs
-                        SET status = 'dead_lettered', last_error_code = :code,
-                            lease_owner = NULL, lease_expires_at = NULL,
-                            updated_at = now(), row_version = row_version + 1
-                        WHERE id = :id AND status = 'leased' AND lease_owner = :owner
-                        """),
-                    {"code": safe_code, "id": job["id"], "owner": self.worker_id},
-                )
-            else:
-                self._finish_job(connection, job, "failed", safe_code)
+            self._finish_job(connection, job, "dead_lettered" if retryable else "failed", safe_code)
 
     def _handle_delete(self, job: dict[str, Any]) -> None:
         with self.engine.begin() as connection:
@@ -628,6 +693,8 @@ class IngestionWorker:
             delay = JOB_BACKOFF_SECONDS[min(attempt - 1, len(JOB_BACKOFF_SECONDS) - 1)]
             with self.engine.begin() as connection:
                 self._scope(connection, job["owner_user_id"])
+                if not self._lease_still_held(connection, job):
+                    return
                 connection.execute(
                     text("""
                         UPDATE background_jobs
@@ -640,24 +707,10 @@ class IngestionWorker:
                     {"code": safe_code, "delay": delay, "id": job["id"], "owner": self.worker_id},
                 )
             return
-        record_job_event(
-            job_type=str(job["job_type"]),
-            state="dead_lettered",
-            attempt=attempt,
-            terminal_reason=safe_code,
-        )
         with self.engine.begin() as connection:
             self._scope(connection, job["owner_user_id"])
-            connection.execute(
-                text("""
-                    UPDATE background_jobs
-                    SET status = 'dead_lettered', last_error_code = :code,
-                        lease_owner = NULL, lease_expires_at = NULL,
-                        updated_at = now(), row_version = row_version + 1
-                    WHERE id = :id AND status = 'leased' AND lease_owner = :owner
-                    """),
-                {"code": safe_code, "id": job["id"], "owner": self.worker_id},
-            )
+            if self._lease_still_held(connection, job):
+                self._finish_job(connection, job, "dead_lettered", safe_code)
 
     def _finish_job(
         self,
@@ -665,7 +718,11 @@ class IngestionWorker:
         job: dict[str, Any],
         status_value: str,
         failure_code: str | None,
+        *,
+        pause: bool = False,
     ) -> None:
+        if not self._lease_still_held(connection, job):
+            raise LeaseLost
         record_job_event(
             job_type=str(job["job_type"]),
             state=status_value,
@@ -676,12 +733,17 @@ class IngestionWorker:
             text("""
                 UPDATE background_jobs
                 SET status = :status, last_error_code = :code,
+                    payload = CASE WHEN :pause THEN
+                        payload || '{"workflow":"ingestion.v1.verify"}'::jsonb
+                        WHEN job_type = 'ingestion.extract' THEN payload - 'workflow'
+                        ELSE payload END,
                     lease_owner = NULL, lease_expires_at = NULL,
                     updated_at = now(), row_version = row_version + 1
                 WHERE id = :id AND status = 'leased' AND lease_owner = :owner
                 """),
             {
                 "status": status_value,
+                "pause": pause,
                 "code": failure_code,
                 "id": job["id"],
                 "owner": self.worker_id,

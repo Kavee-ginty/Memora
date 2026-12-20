@@ -671,7 +671,9 @@ class IngestionRepository:
             if replay is not None:
                 return self._load_update(connection, user_id, UUID(replay))
             update = self._lock_update(connection, user_id, update_id)
-            if update["status"] in {"deleted", "expired", "committed"}:
+            if update["status"] in {"deleted", "expired", "committed"} or (
+                update["expires_at"] is not None and update["expires_at"] <= datetime.now(UTC)
+            ):
                 raise ApiError(
                     409, "invalid_state", "This update can no longer be verified.", "refresh_state"
                 )
@@ -738,7 +740,9 @@ class IngestionRepository:
                     connection, user_id, "commitLearningUpdate", idempotency_key, str(update_id)
                 )
                 return self._load_commit(connection, user_id, update_id)
-            if update["status"] != "verification_required":
+            if update["status"] != "verification_required" or (
+                update["expires_at"] is not None and update["expires_at"] <= datetime.now(UTC)
+            ):
                 raise ApiError(
                     409, "invalid_state", "This update is not ready to commit.", "refresh_state"
                 )
@@ -989,6 +993,17 @@ class IngestionRepository:
             ).scalars()
             for upload_id in deleting_uploads:
                 self._enqueue_deletion_job(connection, owner_user_id=user_id, resource_id=upload_id)
+            # Wake only the owner's paused workflow, atomically with the human commit.
+            connection.execute(
+                text("""
+                    UPDATE background_jobs SET status = 'queued', available_at = clock_timestamp(),
+                        attempt_count = 0, updated_at = now(), row_version = row_version + 1
+                    WHERE job_type = 'ingestion.extract' AND resource_type = 'learning_update'
+                      AND resource_id = :update_id AND owner_user_id = :user_id
+                      AND status = 'succeeded' AND payload->>'workflow' = 'ingestion.v1.verify'
+                """),
+                {"update_id": update_id, "user_id": user_id},
+            )
             self._complete_idempotency(
                 connection, user_id, "commitLearningUpdate", idempotency_key, str(update_id)
             )

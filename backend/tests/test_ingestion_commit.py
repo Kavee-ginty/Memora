@@ -686,3 +686,89 @@ def test_deletion_proof_not_created_if_absence_not_confirmed(
         )
         assert job["status"] == "retry_wait"
         assert job["last_error_code"] == "deletion_failed"
+
+
+def test_graph_resume_after_human_commit_and_worker_crash(commit_context):
+    ctx = commit_context
+    update_id, _ = _setup_verified_update(ctx)
+    service = ctx["service"]
+    worker = IngestionWorker(
+        ctx["engine"], ctx["settings"], storage=ctx["storage"], protector=ctx["protector"]
+    )
+    query = text("""SELECT status, payload FROM background_jobs
+                    WHERE resource_id=:id AND job_type='ingestion.extract'""")
+    params = {"id": update_id}
+    with pytest.raises(ApiError) as denied:
+        service.commit(ctx["other_auth"], update_id, idempotency_key=str(uuid4()))
+    assert denied.value.status_code == 404
+    with ctx["engine"].connect() as conn:
+        status, payload = conn.execute(query, params).one()
+        assert status == "succeeded"
+        assert set(payload) == {"schema_version", "correlation_id", "workflow"}
+        assert payload["workflow"] == "ingestion.v1.verify"
+    assert not worker.run_once()
+    key = str(uuid4())
+    service.commit(ctx["auth"], update_id, idempotency_key=key)
+    job = worker._claim_job()
+    assert job and job["resource_id"] == update_id
+    worker._run_graph({**job, "owner_user_id": uuid4()})
+    with ctx["engine"].begin() as conn:
+        assert conn.execute(query, params).one().status == "leased"
+        conn.execute(
+            text("UPDATE background_jobs SET lease_expires_at=now() WHERE id=:id"),
+            {"id": job["id"]},
+        )
+    # Reclaim with the same worker name. Both the old resume and its retry must be fenced.
+    replacement = worker._claim_job()
+    assert replacement and replacement["row_version"] != job["row_version"]
+    worker._run_graph(job)
+    worker._retry_or_fail(job, "extraction_failed")
+    with ctx["engine"].connect() as conn:
+        assert conn.execute(query, params).one().status == "leased"
+    worker._run_graph(replacement)
+    service.commit(ctx["auth"], update_id, idempotency_key=key)
+    assert not worker.run_once()
+    with ctx["engine"].connect() as conn:
+        status, payload = conn.execute(query, params).one()
+        assert status == "succeeded" and "workflow" not in payload
+        assert (
+            conn.scalar(
+                text("SELECT count(*) FROM knowledge_commits WHERE learning_update_id=:id"), params
+            )
+            == 1
+        )
+        assert (
+            conn.scalar(
+                text(
+                    "SELECT count(*) FROM outbox_events WHERE aggregate_id=:id "
+                    "AND event_type='learning_update.committed'"
+                ),
+                params,
+            )
+            == 1
+        )
+
+
+@pytest.mark.parametrize("action", ["expire", "discard"])
+def test_graph_pause_cleared_with_update(commit_context, action):
+    ctx = commit_context
+    update_id, _ = _setup_verified_update(ctx)
+    if action == "discard":
+        ctx["service"].discard(ctx["auth"], update_id, idempotency_key=str(uuid4()))
+    else:
+        with ctx["engine"].begin() as conn:
+            conn.execute(
+                text("UPDATE learning_updates SET expires_at=now() WHERE id=:id"), {"id": update_id}
+            )
+        with pytest.raises(ApiError) as expired:
+            ctx["service"].commit(ctx["auth"], update_id, idempotency_key=str(uuid4()))
+        assert expired.value.status_code == 409
+        worker = IngestionWorker(
+            ctx["engine"], ctx["settings"], storage=ctx["storage"], protector=ctx["protector"]
+        )
+        assert worker.reconcile() == 1
+    with ctx["engine"].connect() as conn:
+        payload = conn.execute(
+            text("SELECT payload FROM background_jobs WHERE resource_id=:id"), {"id": update_id}
+        ).scalar_one()
+        assert "workflow" not in payload

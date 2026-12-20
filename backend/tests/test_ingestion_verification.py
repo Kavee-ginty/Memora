@@ -620,3 +620,50 @@ def test_cannot_commit_with_pending_verifications(
     assert captured.value.status_code == 409
     assert captured.value.code == "invalid_state"
     assert "remaining concepts" in captured.value.message.lower()
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_graph_waits_for_valid_human_decision(verification_context, expired):
+    ctx = verification_context
+    service, auth = ctx["service"], ctx["auth"]
+    candidate = ExtractedCandidate(
+        candidate_type="concept",
+        payload={"title": "Synthetic concept"},
+        source_locator={"kind": "text_range", "start": 0, "end": 10},
+        confidence=0.5,
+    )
+    update_id = _create_update_with_candidates(ctx, [candidate])
+    item = service.candidates(auth, update_id, cursor=None, limit=10).items[0]
+    decisions = SubmitVerificationDecisionsRequest(
+        decisions=[
+            VerificationDecision(
+                candidate_id=item.id,
+                candidate_version=item.candidate_version,
+                decision=VerificationDecisionValue.ACCEPT,
+            )
+        ]
+    )
+    worker = IngestionWorker(
+        ctx["engine"], ctx["settings"], storage=ctx["storage"], protector=ctx["protector"]
+    )
+    assert not worker.run_once()
+    if expired:
+        with ctx["engine"].begin() as conn:
+            conn.execute(
+                text("UPDATE learning_updates SET expires_at=now() WHERE id=:id"), {"id": update_id}
+            )
+        with pytest.raises(ApiError) as denied:
+            service.decide(auth, update_id, decisions, idempotency_key=str(uuid4()))
+        assert denied.value.status_code == 409
+        assert not worker.run_once()
+        return
+    service.decide(auth, update_id, decisions, idempotency_key=str(uuid4()))
+    assert not worker.run_once()
+    service.commit(auth, update_id, idempotency_key=str(uuid4()))
+    assert worker.run_once()
+    with ctx["engine"].connect() as conn:
+        row = conn.execute(
+            text("SELECT status,payload FROM background_jobs WHERE resource_id=:id"),
+            {"id": update_id},
+        ).one()
+        assert row.status == "succeeded" and "workflow" not in row.payload

@@ -1511,3 +1511,74 @@ def test_gateway_worker_disposition(
                 else:
                     assert status == "dead_lettered"
                     assert maximum == 5
+
+
+@pytest.mark.parametrize("failure", ["crash", "unsupported_version"])
+def test_graph_extraction_checkpoint(worker_context, monkeypatch, failure):
+    ctx = worker_context
+    worker = ctx["worker"]
+    update = ctx["service"].create(
+        ctx["auth"],
+        CreateLearningUpdateRequest(
+            subject_id=PHYSICS_SUBJECT_ID,
+            input_type="manual_text",
+            learned_at=datetime.now(UTC),
+            client_operation_id=uuid4(),
+            manual_text="Acceleration and Velocity in Mechanics.",
+        ),
+        idempotency_key=str(uuid4()),
+    )
+    job = worker._claim_job()
+    assert job and job["resource_id"] == update.id
+    params = {"id": job["id"]}
+    if failure == "unsupported_version":
+        with ctx["engine"].begin() as conn:
+            conn.execute(
+                text("""UPDATE background_jobs SET payload=payload ||
+                         '{"workflow":"ingestion.v99.extract"}'::jsonb WHERE id=:id"""),
+                params,
+            )
+        worker._run_graph(job)
+        with ctx["engine"].connect() as conn:
+            assert (
+                conn.scalar(text("SELECT status FROM background_jobs WHERE id=:id"), params)
+                == "dead_lettered"
+            )
+            assert conn.scalar(text("SELECT count(*) FROM extraction_candidates")) == 0
+        return
+
+    def crash(*args, **kwargs):
+        raise SystemExit
+
+    with monkeypatch.context() as patch:
+        patch.setattr(worker, "_finish_job", crash)
+        with pytest.raises(SystemExit):
+            worker._run_graph(job)
+    with ctx["engine"].begin() as conn:
+        payload = conn.scalar(text("SELECT payload FROM background_jobs WHERE id=:id"), params)
+        assert set(payload) == {"schema_version", "correlation_id", "workflow"}
+        assert payload["workflow"] == "ingestion.v1.extract"
+        assert conn.scalar(text("SELECT count(*) FROM extraction_candidates")) == 0
+        assert (
+            conn.scalar(
+                text(
+                    "SELECT count(*) FROM outbox_events WHERE "
+                    "event_type='ingestion.verification_required'"
+                )
+            )
+            == 0
+        )
+        conn.execute(text("UPDATE background_jobs SET lease_expires_at=now() WHERE id=:id"), params)
+    assert worker._load_extraction_context(job) is None
+    assert worker.run_once()
+    with ctx["engine"].connect() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM extraction_candidates")) > 0
+        assert (
+            conn.scalar(
+                text(
+                    "SELECT count(*) FROM outbox_events WHERE "
+                    "event_type='ingestion.verification_required'"
+                )
+            )
+            == 1
+        )

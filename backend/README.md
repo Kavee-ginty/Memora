@@ -127,14 +127,12 @@ reconciler. Ingestion endpoints live under `/v1/learning-updates`:
 
 ### Background worker runners
 
-Ingestion and deletion jobs run asynchronously through the worker entry points:
+The durable worker runs extraction, upload deletion and scheduled reconciliation.
+Apply migrations through `20261220_0018` before enabling the T33 worker.
+See the [T33 checkpoint and recovery notes](../docs/evidence/T33_Worker_Evidence.md).
 
 ```powershell
-# Run extraction and source deletion background worker
-python -m memora.worker.ingestion
-
-# Run temporary source upload and expired update reconciler
-python -m memora.worker.reconciler
+python -m memora.worker.main
 ```
 
 ### Ingestion configuration
