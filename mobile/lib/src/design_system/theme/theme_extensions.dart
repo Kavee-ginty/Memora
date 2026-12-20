@@ -8,6 +8,7 @@ class MemoraColorTokens extends ThemeExtension<MemoraColorTokens> {
     required this.brandPrimary,
     required this.brandAqua,
     required this.brandBlue,
+    required this.actionText,
     required this.surfaceCanvas,
     required this.surfaceSoft,
     required this.surfaceOcean,
@@ -17,6 +18,8 @@ class MemoraColorTokens extends ThemeExtension<MemoraColorTokens> {
     required this.textSecondary,
     required this.textMuted,
     required this.borderDefault,
+    required this.controlBorder,
+    required this.progressTrack,
     required this.controlRest,
     required this.controlSelected,
     required this.feedbackPositive,
@@ -29,6 +32,7 @@ class MemoraColorTokens extends ThemeExtension<MemoraColorTokens> {
   final Color brandPrimary;
   final Color brandAqua;
   final Color brandBlue;
+  final Color actionText;
   final Color surfaceCanvas;
   final Color surfaceSoft;
   final Color surfaceOcean;
@@ -38,6 +42,8 @@ class MemoraColorTokens extends ThemeExtension<MemoraColorTokens> {
   final Color textSecondary;
   final Color textMuted;
   final Color borderDefault;
+  final Color controlBorder;
+  final Color progressTrack;
   final Color controlRest;
   final Color controlSelected;
   final Color feedbackPositive;
@@ -50,6 +56,7 @@ class MemoraColorTokens extends ThemeExtension<MemoraColorTokens> {
     brandPrimary: MemoraColors.brandPrimary,
     brandAqua: MemoraColors.brandAqua,
     brandBlue: MemoraColors.brandBlue,
+    actionText: MemoraColors.actionText,
     surfaceCanvas: MemoraColors.surfaceCanvas,
     surfaceSoft: MemoraColors.surfaceSoft,
     surfaceOcean: MemoraColors.surfaceOcean,
@@ -59,6 +66,8 @@ class MemoraColorTokens extends ThemeExtension<MemoraColorTokens> {
     textSecondary: MemoraColors.textSecondary,
     textMuted: MemoraColors.textMuted,
     borderDefault: MemoraColors.borderDefault,
+    controlBorder: MemoraColors.controlBorder,
+    progressTrack: MemoraColors.progressTrack,
     controlRest: MemoraColors.controlRest,
     controlSelected: MemoraColors.controlSelected,
     feedbackPositive: MemoraColors.feedbackPositive,
@@ -73,6 +82,7 @@ class MemoraColorTokens extends ThemeExtension<MemoraColorTokens> {
     Color? brandPrimary,
     Color? brandAqua,
     Color? brandBlue,
+    Color? actionText,
     Color? surfaceCanvas,
     Color? surfaceSoft,
     Color? surfaceOcean,
@@ -82,6 +92,8 @@ class MemoraColorTokens extends ThemeExtension<MemoraColorTokens> {
     Color? textSecondary,
     Color? textMuted,
     Color? borderDefault,
+    Color? controlBorder,
+    Color? progressTrack,
     Color? controlRest,
     Color? controlSelected,
     Color? feedbackPositive,
@@ -94,6 +106,7 @@ class MemoraColorTokens extends ThemeExtension<MemoraColorTokens> {
       brandPrimary: brandPrimary ?? this.brandPrimary,
       brandAqua: brandAqua ?? this.brandAqua,
       brandBlue: brandBlue ?? this.brandBlue,
+      actionText: actionText ?? this.actionText,
       surfaceCanvas: surfaceCanvas ?? this.surfaceCanvas,
       surfaceSoft: surfaceSoft ?? this.surfaceSoft,
       surfaceOcean: surfaceOcean ?? this.surfaceOcean,
@@ -103,6 +116,8 @@ class MemoraColorTokens extends ThemeExtension<MemoraColorTokens> {
       textSecondary: textSecondary ?? this.textSecondary,
       textMuted: textMuted ?? this.textMuted,
       borderDefault: borderDefault ?? this.borderDefault,
+      controlBorder: controlBorder ?? this.controlBorder,
+      progressTrack: progressTrack ?? this.progressTrack,
       controlRest: controlRest ?? this.controlRest,
       controlSelected: controlSelected ?? this.controlSelected,
       feedbackPositive: feedbackPositive ?? this.feedbackPositive,
@@ -125,6 +140,7 @@ class MemoraColorTokens extends ThemeExtension<MemoraColorTokens> {
       brandPrimary: Color.lerp(brandPrimary, other.brandPrimary, t)!,
       brandAqua: Color.lerp(brandAqua, other.brandAqua, t)!,
       brandBlue: Color.lerp(brandBlue, other.brandBlue, t)!,
+      actionText: Color.lerp(actionText, other.actionText, t)!,
       surfaceCanvas: Color.lerp(surfaceCanvas, other.surfaceCanvas, t)!,
       surfaceSoft: Color.lerp(surfaceSoft, other.surfaceSoft, t)!,
       surfaceOcean: Color.lerp(surfaceOcean, other.surfaceOcean, t)!,
@@ -134,6 +150,8 @@ class MemoraColorTokens extends ThemeExtension<MemoraColorTokens> {
       textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
       textMuted: Color.lerp(textMuted, other.textMuted, t)!,
       borderDefault: Color.lerp(borderDefault, other.borderDefault, t)!,
+      controlBorder: Color.lerp(controlBorder, other.controlBorder, t)!,
+      progressTrack: Color.lerp(progressTrack, other.progressTrack, t)!,
       controlRest: Color.lerp(controlRest, other.controlRest, t)!,
       controlSelected: Color.lerp(controlSelected, other.controlSelected, t)!,
       feedbackPositive: Color.lerp(

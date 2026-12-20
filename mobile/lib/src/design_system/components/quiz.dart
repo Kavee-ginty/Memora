@@ -560,16 +560,10 @@ class MemoraQuizProgressBar extends StatelessWidget {
               height: 8,
               child: Stack(
                 children: <Widget>[
-                  Container(
-                    color: MemoraColors.borderDefault.withValues(alpha: 0.35),
-                  ),
+                  Container(color: MemoraColors.progressTrack),
                   FractionallySizedBox(
                     widthFactor: fraction,
-                    child: Container(
-                      decoration: const BoxDecoration(
-                        gradient: MemoraColors.brandGradient,
-                      ),
-                    ),
+                    child: Container(color: MemoraColors.actionText),
                   ),
                 ],
               ),

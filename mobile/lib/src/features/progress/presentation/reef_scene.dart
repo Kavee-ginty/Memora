@@ -60,9 +60,11 @@ class ReefScene extends StatelessWidget {
   final ReefState state;
   final Set<String> slots;
   @override
-  Widget build(BuildContext context) => AspectRatio(
-    aspectRatio: 2.1,
-    child: CustomPaint(painter: _Seabed(state, slots)),
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: AspectRatio(
+      aspectRatio: 2.1,
+      child: CustomPaint(painter: _Seabed(state, slots)),
+    ),
   );
 }
 

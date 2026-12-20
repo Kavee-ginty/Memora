@@ -160,7 +160,9 @@ class MemoraBottomNavigationBar extends StatelessWidget {
               children: <Widget>[
                 Icon(
                   isSelected ? item.selectedIcon : item.icon,
-                  color: MemoraColors.brandPrimary,
+                  color: isSelected
+                      ? MemoraColors.actionText
+                      : MemoraColors.textSecondary,
                   size: 24,
                 ),
                 const SizedBox(height: MemoraSpacing.space4),

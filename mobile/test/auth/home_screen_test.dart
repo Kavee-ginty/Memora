@@ -71,7 +71,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Add Learning Material'), findsOneWidget);
+      expect(find.text('Add learning material'), findsOneWidget);
       // Confirms streak from profile is displayed in header
       expect(find.text('3 days'), findsOneWidget);
     });

@@ -15,7 +15,7 @@ class MemoraHeader extends StatelessWidget implements PreferredSizeWidget {
     this.onMenuPressed,
     this.onProfilePressed,
     this.bottom,
-    this.headingOnTitle = false,
+    this.headingOnTitle = true,
   }) : variant = MemoraHeaderVariant.root,
        subtitle = null,
        onBackPressed = null,
@@ -91,7 +91,7 @@ class MemoraHeader extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      header: !headingOnTitle,
+      header: variant == MemoraHeaderVariant.root && !headingOnTitle,
       child: SafeArea(
         bottom: false,
         child: Container(
@@ -164,7 +164,7 @@ class MemoraHeader extends StatelessWidget implements PreferredSizeWidget {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: MemoraColors.brandBlue,
+                        color: MemoraColors.actionText,
                         width: 2.0,
                       ),
                       color: MemoraColors.surfaceCanvas,
@@ -173,7 +173,7 @@ class MemoraHeader extends StatelessWidget implements PreferredSizeWidget {
                       child: Icon(
                         Icons.person,
                         size: 20,
-                        color: MemoraColors.brandBlue,
+                        color: MemoraColors.actionText,
                       ),
                     ),
                   ),
@@ -228,7 +228,7 @@ class MemoraHeader extends StatelessWidget implements PreferredSizeWidget {
                       Icon(
                         Icons.menu,
                         size: 22,
-                        color: MemoraColors.brandPrimary,
+                        color: MemoraColors.actionText,
                       ),
                       SizedBox(width: MemoraSpacing.space8),
                       Text('Menu', style: MemoraTypography.button),
@@ -256,7 +256,7 @@ class MemoraHeader extends StatelessWidget implements PreferredSizeWidget {
                       const Icon(
                         Icons.local_fire_department,
                         size: 20,
-                        color: MemoraColors.brandBlue,
+                        color: MemoraColors.actionText,
                       ),
                       const SizedBox(width: MemoraSpacing.space4),
                       Text(
@@ -299,11 +299,14 @@ class MemoraHeader extends StatelessWidget implements PreferredSizeWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Text(
-                title,
-                style: MemoraTypography.sectionTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: MemoraTypography.sectionTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               if (subtitle != null) ...<Widget>[
                 const SizedBox(height: MemoraSpacing.space4),
@@ -341,10 +344,13 @@ class MemoraHeader extends StatelessWidget implements PreferredSizeWidget {
         ),
         const SizedBox(width: MemoraSpacing.space8),
         Expanded(
-          child: Text(
-            missionProgressText ?? 'Daily Mission',
-            style: MemoraTypography.sectionTitle.copyWith(fontSize: 18),
-            textAlign: TextAlign.center,
+          child: Semantics(
+            header: true,
+            child: Text(
+              missionProgressText ?? 'Daily Mission',
+              style: MemoraTypography.sectionTitle.copyWith(fontSize: 18),
+              textAlign: TextAlign.center,
+            ),
           ),
         ),
         if (timerText != null)

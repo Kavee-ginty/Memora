@@ -91,6 +91,7 @@ class _MemoraButtonState extends State<MemoraButton> {
                 (textScale > 1.2 ? textScale * 0.9 : 1.0))
             .clamp(MemoraSpacing.minTouchTarget, 120.0);
 
+    final Color foregroundColor = _textColorFor(context);
     Widget content = Row(
       mainAxisSize: widget.isFullWidth ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -101,13 +102,15 @@ class _MemoraButtonState extends State<MemoraButton> {
             height: 20,
             child: CircularProgressIndicator(
               strokeWidth: 2.5,
-              valueColor: AlwaysStoppedAnimation<Color>(_loadingIndicatorColor),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                _loadingIndicatorColorFor(context),
+              ),
             ),
           ),
           const SizedBox(width: MemoraSpacing.space8),
         ] else if (widget.icon != null) ...<Widget>[
           IconTheme(
-            data: IconThemeData(size: 20, color: _textColor),
+            data: IconThemeData(size: 20, color: foregroundColor),
             child: widget.icon!,
           ),
           const SizedBox(width: MemoraSpacing.space8),
@@ -115,7 +118,7 @@ class _MemoraButtonState extends State<MemoraButton> {
         Flexible(
           child: Text(
             widget.label,
-            style: MemoraTypography.button.copyWith(color: _textColor),
+            style: MemoraTypography.button.copyWith(color: foregroundColor),
             textAlign: TextAlign.center,
             softWrap: true,
             overflow: TextOverflow.visible,
@@ -124,14 +127,14 @@ class _MemoraButtonState extends State<MemoraButton> {
         if (widget.trailingIcon != null && !widget.isLoading) ...<Widget>[
           const SizedBox(width: MemoraSpacing.space8),
           IconTheme(
-            data: IconThemeData(size: 20, color: _textColor),
+            data: IconThemeData(size: 20, color: foregroundColor),
             child: widget.trailingIcon!,
           ),
         ],
       ],
     );
 
-    final BoxDecoration decoration = _buildDecoration();
+    final BoxDecoration decoration = _buildDecoration(context);
     final bool isFocused = _effectiveFocusNode.hasFocus;
 
     return Semantics(
@@ -202,31 +205,34 @@ class _MemoraButtonState extends State<MemoraButton> {
     );
   }
 
-  Color get _textColor {
+  Color _textColorFor(BuildContext context) {
+    final bool highContrast = MediaQuery.highContrastOf(context);
     if (!_isEnabled && widget.variant != MemoraButtonVariant.primary) {
-      return MemoraColors.textMuted;
+      return highContrast ? Colors.black54 : MemoraColors.textMuted;
     }
     switch (widget.variant) {
       case MemoraButtonVariant.primary:
-        return _isEnabled
-            ? MemoraColors.textPrimary
-            : MemoraColors.textPrimary.withValues(alpha: 0.5);
+        final Color active = highContrast
+            ? Colors.black
+            : MemoraColors.textPrimary;
+        return _isEnabled ? active : active.withValues(alpha: 0.5);
       case MemoraButtonVariant.secondary:
-        return MemoraColors.textPrimary;
+        return highContrast ? Colors.black : MemoraColors.textPrimary;
       case MemoraButtonVariant.tertiary:
-        return MemoraColors.brandBlue;
+        return highContrast ? Colors.black : MemoraColors.actionText;
       case MemoraButtonVariant.destructive:
         return MemoraColors.feedbackCritical;
     }
   }
 
-  Color get _loadingIndicatorColor {
+  Color _loadingIndicatorColorFor(BuildContext context) {
+    final bool highContrast = MediaQuery.highContrastOf(context);
     switch (widget.variant) {
       case MemoraButtonVariant.primary:
-        return MemoraColors.textPrimary;
+        return highContrast ? Colors.black : MemoraColors.textPrimary;
       case MemoraButtonVariant.secondary:
       case MemoraButtonVariant.tertiary:
-        return MemoraColors.brandBlue;
+        return highContrast ? Colors.black : MemoraColors.actionText;
       case MemoraButtonVariant.destructive:
         return MemoraColors.feedbackCritical;
     }
@@ -256,8 +262,9 @@ class _MemoraButtonState extends State<MemoraButton> {
     }
   }
 
-  BoxDecoration _buildDecoration() {
+  BoxDecoration _buildDecoration(BuildContext context) {
     final double opacity = _isEnabled ? 1.0 : 0.5;
+    final bool highContrast = MediaQuery.highContrastOf(context);
 
     switch (widget.variant) {
       case MemoraButtonVariant.primary:
@@ -271,6 +278,9 @@ class _MemoraButtonState extends State<MemoraButton> {
                   ],
                 ),
           borderRadius: MemoraRadii.control,
+          border: highContrast
+              ? Border.all(color: Colors.black, width: 1.5)
+              : null,
           boxShadow: _isEnabled
               ? const <BoxShadow>[
                   BoxShadow(
@@ -288,7 +298,7 @@ class _MemoraButtonState extends State<MemoraButton> {
           borderRadius: MemoraRadii.control,
           border: Border.all(
             color: _isEnabled
-                ? MemoraColors.brandBlue
+                ? (highContrast ? Colors.black : MemoraColors.actionText)
                 : MemoraColors.borderDefault,
             width: 1.5,
           ),

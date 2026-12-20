@@ -130,8 +130,8 @@ class _QuestionState extends State<_Question> {
                       semanticsLabel: 'Mission progress, $progress',
                       minHeight: 6,
                       borderRadius: MemoraRadii.control,
-                      color: MemoraColors.brandPrimary,
-                      backgroundColor: MemoraColors.borderDefault,
+                      color: MemoraColors.actionText,
+                      backgroundColor: MemoraColors.progressTrack,
                     ),
                     _Heading(q.prompt),
                     for (final media in q.media)

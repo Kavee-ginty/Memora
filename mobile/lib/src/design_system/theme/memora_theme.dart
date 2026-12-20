@@ -15,7 +15,7 @@ abstract final class MemoraTheme {
       onPrimary: MemoraColors.textPrimary,
       primaryContainer: MemoraColors.surfaceOcean,
       onPrimaryContainer: MemoraColors.textPrimary,
-      secondary: MemoraColors.brandBlue,
+      secondary: MemoraColors.actionText,
       onSecondary: MemoraColors.surfaceCanvas,
       secondaryContainer: MemoraColors.controlSelected,
       onSecondaryContainer: MemoraColors.textPrimary,
@@ -111,7 +111,7 @@ abstract final class MemoraTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: MemoraColors.brandBlue,
+          foregroundColor: MemoraColors.actionText,
           textStyle: MemoraTypography.button,
           minimumSize: const Size(
             MemoraSpacing.minTouchTarget,
@@ -138,11 +138,11 @@ abstract final class MemoraTheme {
         ),
         border: OutlineInputBorder(
           borderRadius: MemoraRadii.control,
-          borderSide: BorderSide(color: MemoraColors.borderDefault),
+          borderSide: BorderSide(color: MemoraColors.controlBorder),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: MemoraRadii.control,
-          borderSide: BorderSide(color: MemoraColors.borderDefault),
+          borderSide: BorderSide(color: MemoraColors.controlBorder),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: MemoraRadii.control,
@@ -186,6 +186,11 @@ abstract final class MemoraTheme {
         shape: RoundedRectangleBorder(borderRadius: MemoraRadii.sheet),
         showDragHandle: true,
         dragHandleColor: MemoraColors.textMuted,
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: MemoraColors.actionText,
+        linearTrackColor: MemoraColors.progressTrack,
+        circularTrackColor: MemoraColors.progressTrack,
       ),
       dividerTheme: const DividerThemeData(
         color: MemoraColors.borderDefault,

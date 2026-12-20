@@ -25,9 +25,12 @@ class _ReefSheet extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '${reef.subjectName} · ${state.label}',
-              style: MemoraTypography.pageTitle,
+            Semantics(
+              header: true,
+              child: Text(
+                '${reef.subjectName} · ${state.label}',
+                style: MemoraTypography.pageTitle,
+              ),
             ),
             Text(state.description),
             if (value.isLoading || value.hasError)

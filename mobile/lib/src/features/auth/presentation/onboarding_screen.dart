@@ -130,6 +130,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             // Scrollable Content
             Expanded(
               child: SingleChildScrollView(
+                key: ValueKey('onboarding-scroll-$_currentStep'),
                 padding: const EdgeInsets.symmetric(
                   horizontal: MemoraSpacing.space24,
                   vertical: MemoraSpacing.space12,
@@ -260,7 +261,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           width: isActive ? 24 : 8,
           height: 8,
           decoration: BoxDecoration(
-            color: isActive ? const Color(0xFF0072B2) : const Color(0xFFB0D2F2),
+            color: isActive
+                ? MemoraColors.actionText
+                : MemoraColors.controlBorder,
             borderRadius: BorderRadius.circular(4),
           ),
         );
@@ -335,25 +338,35 @@ class _ForgettingCurveVisual extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF0072B2),
+                  color: MemoraColors.actionText,
                 ),
               ),
             ),
           ),
         ),
         const SizedBox(height: 8),
-        const Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          children: [
-            Text(
-              'Learn',
-              style: TextStyle(fontSize: 12, color: MemoraColors.textSecondary),
-            ),
-            Text(
-              'Time passes →',
-              style: TextStyle(fontSize: 12, color: MemoraColors.textSecondary),
-            ),
-          ],
+        const SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            runSpacing: 4,
+            children: [
+              Text(
+                'Learn',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: MemoraColors.textSecondary,
+                ),
+              ),
+              Text(
+                'Time passes →',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: MemoraColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 4),
         const Text(
@@ -456,7 +469,11 @@ class _TimelyReturnVisual extends StatelessWidget {
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.schedule, size: 36, color: Color(0xFF0072B2)),
+                const Icon(
+                  Icons.schedule,
+                  size: 36,
+                  color: MemoraColors.actionText,
+                ),
                 const SizedBox(height: 4),
                 Text(
                   'Review soon',
@@ -487,7 +504,7 @@ class _TimelyReturnVisual extends StatelessWidget {
           spacing: 6,
           runSpacing: 6,
           children: const [
-            Icon(Icons.menu_book, size: 16, color: Color(0xFF0072B2)),
+            Icon(Icons.menu_book, size: 16, color: MemoraColors.actionText),
             Text(
               'Learn today',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
@@ -497,7 +514,7 @@ class _TimelyReturnVisual extends StatelessWidget {
               size: 14,
               color: MemoraColors.textSecondary,
             ),
-            Icon(Icons.auto_awesome, size: 16, color: Color(0xFF0072B2)),
+            Icon(Icons.auto_awesome, size: 16, color: MemoraColors.actionText),
             Text(
               'Revisit soon',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
@@ -552,7 +569,7 @@ class _GrowReefVisual extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF0072B2),
+            color: MemoraColors.actionText,
           ),
         ),
       ],

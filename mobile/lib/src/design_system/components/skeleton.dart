@@ -180,7 +180,7 @@ class _MemoraLoadingTimeoutViewState extends State<MemoraLoadingTimeoutView> {
               const Icon(
                 Icons.access_time_rounded,
                 size: 40,
-                color: MemoraColors.brandBlue,
+                color: MemoraColors.actionText,
               ),
               const SizedBox(height: MemoraSpacing.space16),
               Text(

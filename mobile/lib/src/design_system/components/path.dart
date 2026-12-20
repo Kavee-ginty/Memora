@@ -46,27 +46,27 @@ class MemoraPathNode extends StatelessWidget {
 
     switch (state) {
       case MemoraPathNodeState.completed:
-        nodeBg = MemoraColors.brandPrimary;
-        nodeBorder = MemoraColors.brandAqua;
+        nodeBg = MemoraColors.actionText;
+        nodeBorder = MemoraColors.actionText;
         iconColor = Colors.white;
         icon = Icons.check;
         break;
       case MemoraPathNodeState.current:
-        nodeBg = MemoraColors.brandPrimary;
-        nodeBorder = MemoraColors.brandAqua;
+        nodeBg = MemoraColors.actionText;
+        nodeBorder = MemoraColors.actionText;
         iconColor = Colors.white;
         icon = Icons.play_arrow_rounded;
         break;
       case MemoraPathNodeState.available:
         nodeBg = MemoraColors.surfaceCanvas;
-        nodeBorder = MemoraColors.brandPrimary;
-        iconColor = MemoraColors.focus;
+        nodeBorder = MemoraColors.actionText;
+        iconColor = MemoraColors.actionText;
         icon = Icons.star_border_rounded;
         break;
       case MemoraPathNodeState.locked:
         nodeBg = const Color(0xFFE2EEF8);
-        nodeBorder = const Color(0xFFCCE2F2);
-        iconColor = const Color(0xFF7A9BB8);
+        nodeBorder = MemoraColors.controlBorder;
+        iconColor = MemoraColors.textMuted;
         icon = Icons.lock_outline_rounded;
         break;
       case MemoraPathNodeState.needsReview:
@@ -220,15 +220,17 @@ class MemoraLearningPathHeader extends StatelessWidget {
             children: <Widget>[
               const Icon(
                 Icons.menu_book_rounded,
-                color: MemoraColors.brandPrimary,
+                color: MemoraColors.actionText,
                 size: 20,
               ),
               const SizedBox(width: MemoraSpacing.space8),
-              Text(
-                subtitle,
-                style: MemoraTypography.metadata.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: MemoraColors.textPrimary,
+              Flexible(
+                child: Text(
+                  subtitle,
+                  style: MemoraTypography.metadata.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: MemoraColors.textPrimary,
+                  ),
                 ),
               ),
             ],
@@ -245,13 +247,17 @@ class MemoraLearningPathHeader extends StatelessWidget {
           const SizedBox(height: MemoraSpacing.space16),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(
-                '$completedCount of $totalCount Quizzes completed',
-                style: MemoraTypography.bodyStrong.copyWith(
-                  color: MemoraColors.textPrimary,
+              Expanded(
+                child: Text(
+                  '$completedCount of $totalCount Quizzes completed',
+                  style: MemoraTypography.bodyStrong.copyWith(
+                    color: MemoraColors.textPrimary,
+                  ),
                 ),
               ),
+              const SizedBox(width: MemoraSpacing.space8),
               Text(
                 '$percentage%',
                 style: MemoraTypography.pageTitle.copyWith(
@@ -269,14 +275,10 @@ class MemoraLearningPathHeader extends StatelessWidget {
               height: 10,
               child: Stack(
                 children: <Widget>[
-                  Container(color: const Color(0xFFC7E2F8)),
+                  Container(color: MemoraColors.progressTrack),
                   FractionallySizedBox(
                     widthFactor: fraction,
-                    child: Container(
-                      decoration: const BoxDecoration(
-                        color: MemoraColors.brandPrimary,
-                      ),
-                    ),
+                    child: Container(color: MemoraColors.actionText),
                   ),
                 ],
               ),
@@ -309,13 +311,15 @@ class MemoraMilestonePill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            const Icon(Icons.check, size: 16, color: MemoraColors.brandPrimary),
+            const Icon(Icons.check, size: 16, color: MemoraColors.actionText),
             const SizedBox(width: MemoraSpacing.space4),
-            Text(
-              text,
-              style: MemoraTypography.metadata.copyWith(
-                fontWeight: FontWeight.w600,
-                color: MemoraColors.textMuted,
+            Flexible(
+              child: Text(
+                text,
+                style: MemoraTypography.metadata.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: MemoraColors.textMuted,
+                ),
               ),
             ),
           ],
@@ -353,14 +357,14 @@ class MemoraWindingPathRow extends StatelessWidget {
     final bool isLocked = state == MemoraPathNodeState.locked;
 
     final Color nodeBg = isCompleted
-        ? MemoraColors.brandPrimary
+        ? MemoraColors.actionText
         : (isLocked ? const Color(0xFFE2EEF8) : MemoraColors.surfaceCanvas);
-    final Color nodeBorder = isCompleted
-        ? MemoraColors.brandAqua
-        : (isLocked ? const Color(0xFFCCE2F2) : MemoraColors.brandPrimary);
+    final Color nodeBorder = isLocked
+        ? MemoraColors.controlBorder
+        : MemoraColors.actionText;
     final Color iconColor = isCompleted
         ? Colors.white
-        : (isLocked ? const Color(0xFF7A9BB8) : MemoraColors.brandPrimary);
+        : (isLocked ? MemoraColors.textMuted : MemoraColors.actionText);
     final IconData icon = isCompleted
         ? Icons.check
         : (isLocked ? Icons.lock_outline_rounded : Icons.star_border_rounded);
@@ -472,10 +476,7 @@ class MemoraPathActiveCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Colors.white,
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: MemoraColors.brandPrimary,
-                  width: 3.5,
-                ),
+                border: Border.all(color: MemoraColors.actionText, width: 3.5),
                 boxShadow: const <BoxShadow>[
                   BoxShadow(
                     color: Color(0x3300AFFF),
@@ -489,7 +490,7 @@ class MemoraPathActiveCard extends StatelessWidget {
                   width: 58,
                   height: 58,
                   decoration: const BoxDecoration(
-                    color: MemoraColors.brandPrimary,
+                    color: MemoraColors.actionText,
                     shape: BoxShape.circle,
                   ),
                   child: const Center(
@@ -561,7 +562,7 @@ class MemoraPathActiveCard extends StatelessWidget {
                               ),
                               child: const Icon(
                                 Icons.school,
-                                color: MemoraColors.brandPrimary,
+                                color: MemoraColors.actionText,
                               ),
                             );
                           },
@@ -586,7 +587,7 @@ class MemoraPathActiveCard extends StatelessWidget {
                       fontFamily: 'Exo',
                       fontWeight: FontWeight.bold,
                       fontSize: 10,
-                      color: Color(0xFF007ECC),
+                      color: MemoraColors.actionText,
                       letterSpacing: 0.5,
                     ),
                   ),
@@ -654,7 +655,7 @@ class MemoraPathRewardRow extends StatelessWidget {
         border: Border.all(color: const Color(0xFFCCE4F8), width: 1.5),
       ),
       child: Center(
-        child: Icon(icon, color: MemoraColors.brandPrimary, size: 28),
+        child: Icon(icon, color: MemoraColors.actionText, size: 28),
       ),
     );
 
@@ -669,7 +670,7 @@ class MemoraPathRewardRow extends StatelessWidget {
           style: MemoraTypography.cardTitle.copyWith(
             fontSize: 15,
             fontWeight: FontWeight.bold,
-            color: const Color(0xFF0088D6),
+            color: MemoraColors.actionText,
           ),
         ),
         const SizedBox(height: MemoraSpacing.space4),
@@ -766,7 +767,11 @@ class MemoraPathMilestoneCard extends StatelessWidget {
             padding: const EdgeInsets.all(MemoraSpacing.space16),
             decoration: BoxDecoration(
               borderRadius: MemoraRadii.primaryCard,
-              border: Border.all(color: MemoraColors.borderDefault),
+              border: Border.all(
+                color: onTap != null
+                    ? MemoraColors.controlBorder
+                    : MemoraColors.borderDefault,
+              ),
               boxShadow: MemoraElevations.cardShadows,
             ),
             child: Row(
@@ -775,18 +780,22 @@ class MemoraPathMilestoneCard extends StatelessWidget {
                 Container(
                   width: 44,
                   height: 44,
+                  padding: const EdgeInsets.all(4),
                   decoration: const BoxDecoration(
                     gradient: MemoraColors.brandGradient,
                     borderRadius: MemoraRadii.chip,
                   ),
                   alignment: Alignment.center,
-                  child: Text(
-                    'U$unitNumber',
-                    style: const TextStyle(
-                      fontFamily: 'Exo',
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: MemoraColors.textPrimary,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'U$unitNumber',
+                      style: const TextStyle(
+                        fontFamily: 'Exo',
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: MemoraColors.textPrimary,
+                      ),
                     ),
                   ),
                 ),
@@ -817,10 +826,9 @@ class MemoraPathMilestoneCard extends StatelessWidget {
                         child: LinearProgressIndicator(
                           value: progress,
                           minHeight: 4,
-                          backgroundColor: MemoraColors.borderDefault
-                              .withValues(alpha: 0.35),
+                          backgroundColor: MemoraColors.progressTrack,
                           valueColor: const AlwaysStoppedAnimation<Color>(
-                            MemoraColors.brandPrimary,
+                            MemoraColors.actionText,
                           ),
                         ),
                       ),
