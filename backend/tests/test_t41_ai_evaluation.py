@@ -15,6 +15,7 @@ from memora.ai_evaluation import (
     Release,
     Route,
     Run,
+    combine_runs,
     digest,
     main,
     promotion_failures,
@@ -135,6 +136,38 @@ def test_trace_export_requires_matching_environment_workspace_and_retention(
         exporter._send({})
 
 
+@pytest.mark.parametrize("status", [401, 403])
+def test_unauthorized_langsmith_key_cannot_send_a_run(exporter, status, monkeypatch):
+    requests = []
+
+    class DeniedResponse:
+        def __init__(self):
+            self.status = status
+
+        def read(self, size):
+            pytest.fail("The exporter must discard an unauthorized response body")
+
+    class Connection:
+        def __init__(self, host, timeout):
+            assert host == "api.smith.langchain.com"
+
+        def request(self, method, path, *, body, headers):
+            requests.append((method, path))
+            assert body is None
+            assert headers["X-Tenant-Id"] == str(exporter.config.workspace_id)
+
+        def getresponse(self):
+            return DeniedResponse()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("memora.core.ai_tracing.http.client.HTTPSConnection", Connection)
+    with pytest.raises(ValueError, match="^LangSmith request failed$"):
+        exporter._send({})
+    assert requests == [("GET", f"/api/v2/sessions?id={exporter.config.project_id}")]
+
+
 def test_ambient_tracing_is_disabled_inside_ingestion():
     def extract():
         assert get_tracing_context()["enabled"] is False
@@ -218,3 +251,41 @@ def test_manual_marking_is_reproducible_and_partial_credit_is_visible(capsys, re
     first = capsys.readouterr().out
     assert main(["report", str(source)]) == 0
     assert first == capsys.readouterr().out
+
+
+def test_full_rehearsal_scores_all_cases_and_cannot_pass_the_release_gate(release_evidence):
+    dataset, policy, baseline = release_evidence
+    rehearsal = Run.model_validate_json((CATALOG / "offline-baseline-v1.json").read_bytes())
+    results = report(dataset, rehearsal)
+    assert results["missing_cases"] == []
+    assert sum(area["passed"] for area in results["summary"].values()) == 25
+    assert results["cases"]["generate-period"]["critical_error"] is True
+    assert all(area["p95_ms"] is None for area in results["summary"].values())
+    release = Release(
+        approval_ref="test-approval", candidate_digest=digest(rehearsal), routes=rehearsal.routes
+    )
+    assert promotion_failures(dataset, policy, baseline, rehearsal, release) == [
+        "candidate is missing measured evidence for the complete dataset"
+    ]
+
+
+def test_combine_runs_rejects_duplicates_and_incompatible_evidence(release_evidence):
+    dataset, _, run = release_evidence
+
+    def batch(case_id):
+        return run.model_copy(update={"observations": {case_id: run.observations[case_id]}})
+
+    partial = batch("grade-force-partial")
+    full = batch("grade-force-full")
+    combined = combine_runs(dataset, [partial, full], "grading-batch-review")
+    assert combined.observations == partial.observations | full.observations
+    assert combined.routes == {"grading": run.routes["grading"]}
+    with pytest.raises(ValueError, match="multiple runs"):
+        combine_runs(dataset, [partial, partial], "review")
+    with pytest.raises(ValueError, match="rehearsal"):
+        combine_runs(dataset, [partial, full.model_copy(update={"mode": "rehearsal"})], "review")
+    alternate = Route(model="alternative/v1", prompt="demo-v1", workflow="v1")
+    with pytest.raises(ValueError, match="conflicting"):
+        combine_runs(
+            dataset, [partial, full.model_copy(update={"routes": {"grading": alternate}})], "review"
+        )
