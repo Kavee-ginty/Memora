@@ -45,8 +45,14 @@ from memora.modules.missions.ranking import (
     rank_candidates,
 )
 from memora.modules.questions.grading import GradeOutcome, grade_answer
-from memora.modules.questions.models import AnswerPayload, NumericRubricPayload, QuestionSnapshot
+from memora.modules.questions.models import (
+    AnswerPayload,
+    NumericRubricPayload,
+    QuestionSnapshot,
+    ShortAnswerText,
+)
 from memora.modules.questions.repository import QuestionReportRepository
+from memora.modules.questions.semantic import SemanticGrader
 from memora.modules.questions.validation import QuestionValidationError
 
 _DUE_REASON_COPY = {
@@ -59,8 +65,24 @@ _DUE_REASON_COPY = {
 
 
 class MissionRepository:
-    def __init__(self, engine: Engine) -> None:
+    def __init__(self, engine: Engine, grader: SemanticGrader | None = None) -> None:
         self.engine = engine
+        self.grader = grader
+
+    def _can_grade(self, connection: Connection, user_id: UUID) -> bool:
+        if self.grader is None:
+            return False
+        return bool(
+            connection.scalar(
+                text("""
+                    SELECT decision = 'granted' AND policy_version = :version
+                    FROM consent_records
+                    WHERE user_id = :user_id AND consent_type = 'model_processing'
+                    ORDER BY decided_at DESC, created_at DESC, decision = 'granted' ASC LIMIT 1
+                """),
+                {"user_id": user_id, "version": self.grader.consent_version},
+            )
+        )
 
     @contextmanager
     def _connection(self, auth: AuthContext) -> Iterator[tuple[Connection, UUID]]:
@@ -174,7 +196,8 @@ class MissionRepository:
         now: datetime,
     ) -> dict[str, Any]:
         del answered_at  # Client time is evidence only and cannot decide mission state.
-        with self._connection(auth) as (connection, user_id):
+
+        def prepare(connection: Connection, user_id: UUID):
             mission = self._lock_mission(connection, user_id, mission_id)
             existing = self._attempt_by_operation(connection, user_id, client_operation_id)
             if existing is not None:
@@ -208,8 +231,33 @@ class MissionRepository:
             snapshot = QuestionReportRepository.load_snapshot_from_connection(
                 connection, question_version_id
             )
+            return mission, item, snapshot
+
+        proposed = None
+        if self.grader and isinstance(answer, ShortAnswerText):
+            with self._connection(auth) as (connection, owner):
+                initial = prepare(connection, owner)
+                if isinstance(initial, dict):
+                    return initial
+                pinned = initial[2]
+                allowed = pinned.question_type == "short_answer" and self._can_grade(
+                    connection, owner
+                )
+            # No network call while holding a mission lock. Recheck all guards below.
+            if allowed:
+                proposed = self.grader.grade(pinned, answer)
+
+        with self._connection(auth) as (connection, user_id):
+            current = prepare(connection, user_id)
+            if isinstance(current, dict):
+                return current
+            mission, item, snapshot = current
+            if proposed and (owner != user_id or pinned.rubric != snapshot.rubric):
+                raise self._state_changed("The grading context changed. Refresh the mission.")
+            if proposed and not self._can_grade(connection, user_id):
+                proposed = None
             try:
-                outcome = grade_answer(snapshot, answer)
+                outcome = proposed or grade_answer(snapshot, answer)
             except QuestionValidationError as exc:
                 raise ApiError(422, "validation_failed", exc.message, "correct_input") from exc
             if outcome.classification == "ungradable" and outcome.feedback_code == "answer_invalid":
@@ -700,8 +748,8 @@ class MissionRepository:
             return candidate.concept_id, candidate.concept_version_id
         return target_id, UUID(str(target_version))
 
-    @staticmethod
     def _eligible_question(
+        self,
         connection: Connection,
         *,
         user_id: UUID,
@@ -735,7 +783,9 @@ class MissionRepository:
                       AND q.source_class IN ('expert_verified', 'ai_generated')
                       AND qv.validation_status = 'approved'
                       AND qr.status = 'approved'
-                      AND qv.question_type IN ('mcq', 'numeric', 'diagram_interpretation')
+                      AND (qv.question_type IN ('mcq', 'numeric', 'diagram_interpretation')
+                           OR (:short_answers AND qv.question_type = 'short_answer'
+                               AND qr.rubric_type = 'claim'))
                       AND NOT (qv.id = ANY(CAST(:excluded AS uuid[])))
                       AND NOT EXISTS (
                         SELECT 1 FROM question_reports report
@@ -763,6 +813,7 @@ class MissionRepository:
                     "subject_id": subject_id,
                     "excluded": excluded,
                     "lookback": now - timedelta(days=REPETITION_LOOKBACK_DAYS),
+                    "short_answers": self._can_grade(connection, user_id),
                 },
             )
             .mappings()

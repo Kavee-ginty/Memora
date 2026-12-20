@@ -2144,7 +2144,8 @@
             "enum": [
               "single_choice",
               "multiple_choice",
-              "numeric"
+              "numeric",
+              "short_answer"
             ],
             "title": "Question Type",
             "type": "string"

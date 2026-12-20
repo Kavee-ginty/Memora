@@ -66,6 +66,9 @@ const MissionManifestItemQuestionTypeEnum
     _$missionManifestItemQuestionTypeEnum_numeric =
     const MissionManifestItemQuestionTypeEnum._('numeric');
 const MissionManifestItemQuestionTypeEnum
+    _$missionManifestItemQuestionTypeEnum_shortAnswer =
+    const MissionManifestItemQuestionTypeEnum._('shortAnswer');
+const MissionManifestItemQuestionTypeEnum
     _$missionManifestItemQuestionTypeEnum_unknownDefaultOpenApi =
     const MissionManifestItemQuestionTypeEnum._('unknownDefaultOpenApi');
 
@@ -78,6 +81,8 @@ MissionManifestItemQuestionTypeEnum
       return _$missionManifestItemQuestionTypeEnum_multipleChoice;
     case 'numeric':
       return _$missionManifestItemQuestionTypeEnum_numeric;
+    case 'shortAnswer':
+      return _$missionManifestItemQuestionTypeEnum_shortAnswer;
     case 'unknownDefaultOpenApi':
       return _$missionManifestItemQuestionTypeEnum_unknownDefaultOpenApi;
     default:
@@ -91,6 +96,7 @@ final BuiltSet<MissionManifestItemQuestionTypeEnum>
   _$missionManifestItemQuestionTypeEnum_singleChoice,
   _$missionManifestItemQuestionTypeEnum_multipleChoice,
   _$missionManifestItemQuestionTypeEnum_numeric,
+  _$missionManifestItemQuestionTypeEnum_shortAnswer,
   _$missionManifestItemQuestionTypeEnum_unknownDefaultOpenApi,
 ]);
 
@@ -193,12 +199,14 @@ class _$MissionManifestItemQuestionTypeEnumSerializer
     'singleChoice': 'single_choice',
     'multipleChoice': 'multiple_choice',
     'numeric': 'numeric',
+    'shortAnswer': 'short_answer',
     'unknownDefaultOpenApi': 'unknown_default_open_api',
   };
   static const Map<Object, String> _fromWire = const <Object, String>{
     'single_choice': 'singleChoice',
     'multiple_choice': 'multipleChoice',
     'numeric': 'numeric',
+    'short_answer': 'shortAnswer',
     'unknown_default_open_api': 'unknownDefaultOpenApi',
   };
 

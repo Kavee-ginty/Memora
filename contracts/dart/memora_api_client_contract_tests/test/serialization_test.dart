@@ -25,6 +25,26 @@ Map<String, dynamic> _encode(Object? value) =>
     jsonDecode(jsonEncode(value)) as Map<String, dynamic>;
 
 void main() {
+  test('mission manifest round trips a short-answer question', () {
+    final wire = <String, dynamic>{
+      'id': 'f602c855-2542-447a-ab07-28f96e4fa870',
+      'position': 0,
+      'mission_type': 'protect',
+      'question_type': 'short_answer',
+      'status': 'pending',
+    };
+    final item = standardSerializers.deserializeWith(
+      MissionManifestItem.serializer,
+      wire,
+    )!;
+    expect(item.questionType, MissionManifestItemQuestionTypeEnum.shortAnswer);
+    expect(
+      _encode(standardSerializers.serializeWith(
+          MissionManifestItem.serializer, item)),
+      wire,
+    );
+  });
+
   group('ErrorEnvelope', () {
     test('deserializes the documented example', () {
       final envelope = standardSerializers.deserializeWith(

@@ -40,7 +40,7 @@ from memora.modules.questions.models import (
     SingleChoiceAnswer,
 )
 from memora.modules.questions.normalization import normalize_text
-from memora.modules.questions.short_answer import ClaimEvaluator, evaluate_claims
+from memora.modules.questions.short_answer import ClaimEvaluation, ClaimEvaluator, evaluate_claims
 from memora.modules.questions.validation import (
     QuestionValidationError,
     parse_answer_payload,
@@ -315,11 +315,24 @@ def _grade_short_answer(
 
     rubric = snapshot.rubric.payload
     evaluation = evaluate_claims(rubric, answer.text, evaluator=evaluator)
+    return score_claims(
+        snapshot, evaluation, evaluator.version if evaluator else "deterministic-claim-v1"
+    )
+
+
+def score_claims(
+    snapshot: QuestionSnapshot,
+    evaluation: ClaimEvaluation,
+    version: str,
+    *,
+    semantic: dict[str, Any] | None = None,
+) -> GradeOutcome:
+    """Apply only the pinned rubric and server policy to validated claim facts."""
+    rubric = snapshot.rubric.payload
+    assert isinstance(rubric, ClaimRubricPayload)
     base_evidence = {
         "schema_version": "1",
-        "evaluator_version": (
-            evaluator.version if evaluator is not None else "deterministic-claim-v1"
-        ),
+        "evaluator_version": version,
         "matched_claim_ids": list(evaluation.matched_claim_ids),
         "missing_required_claim_ids": list(evaluation.missing_required_claim_ids),
         "contradiction_claim_ids": list(evaluation.contradiction_claim_ids),
@@ -327,6 +340,10 @@ def _grade_short_answer(
         "coverage": _decimal_text(evaluation.coverage),
     }
     ceiling = snapshot.rubric.evidence_ceiling
+    if semantic is not None:
+        base_evidence["semantic"] = semantic
+        # A model-assisted match never gets full scheduling influence.
+        ceiling = min(ceiling, Decimal("0.30"))
 
     if evaluation.contradiction_claim_ids:
         return _outcome(

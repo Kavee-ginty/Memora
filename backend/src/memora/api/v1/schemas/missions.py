@@ -41,7 +41,7 @@ class MissionManifestItem(BaseModel):
     id: UUID
     position: Annotated[int, Field(ge=0, le=6)]
     mission_type: MissionType
-    question_type: Literal["single_choice", "multiple_choice", "numeric"]
+    question_type: Literal["single_choice", "multiple_choice", "numeric", "short_answer"]
     status: MissionItemStatus
 
 

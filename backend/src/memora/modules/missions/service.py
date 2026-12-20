@@ -26,6 +26,7 @@ from memora.core.config import Settings, get_settings
 from memora.db.runtime import database_engine
 from memora.modules.ingestion.storage import ObjectStorage, build_object_storage
 from memora.modules.missions.repository import MissionRepository
+from memora.modules.questions.semantic import SemanticGrader
 
 
 class MissionService:
@@ -208,4 +209,6 @@ def get_mission_service(
     if settings.database_url is None:
         raise RuntimeError("MEMORA_DATABASE_URL is required")
     storage = build_object_storage(settings) if settings.object_storage_provider == "s3" else None
-    return MissionService(MissionRepository(database_engine(settings.database_url)), storage)
+    engine = database_engine(settings.database_url)
+    grader = SemanticGrader(settings, engine) if settings.ai_short_answer_enabled else None
+    return MissionService(MissionRepository(engine, grader), storage)

@@ -17,7 +17,7 @@ from uuid import uuid4
 from langchain_core.runnables import Runnable, RunnableConfig
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from memora.core.config import ExtractionRoute
+from memora.core.config import ExtractionRoute, GradingRoute
 from memora.core.resilience import (
     CIRCUIT_BREAKERS,
     CircuitOpenError,
@@ -164,7 +164,7 @@ class ModelRequest(BaseModel):
 
 
 class OpenRouterGateway(Runnable[ModelRequest, Output]):
-    """A single approved structured-output route. Only the extraction task is registered."""
+    """A single approved structured-output route."""
 
     def __init__(
         self,
@@ -180,6 +180,7 @@ class OpenRouterGateway(Runnable[ModelRequest, Output]):
     ) -> None:
         if not api_key.get_secret_value().strip() or not 5 <= timeout <= 90:
             raise ValueError("Invalid model gateway configuration")
+        self.task = "short_answer" if isinstance(route, GradingRoute) else "extraction"
         self.route = route
         self._key = api_key
         self.timeout = timeout
@@ -319,7 +320,7 @@ class OpenRouterGateway(Runnable[ModelRequest, Output]):
             return result
         finally:
             record_ai_event(
-                task="extraction",
+                task=self.task,
                 model=model,
                 provider=provider,
                 prompt_version=self.prompt_version,
