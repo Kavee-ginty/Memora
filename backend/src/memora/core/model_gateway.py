@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
+import base64
 import http.client
 import json
 import math
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from typing import Any, TypeVar
 from uuid import uuid4
 
 from langchain_core.runnables import Runnable, RunnableConfig
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from memora.core.config import ExtractionRoute
 from memora.core.resilience import (
@@ -113,11 +113,16 @@ def _post_json(url: str, payload: dict[str, Any], api_key: str, timeout: int) ->
         connection.close()
 
 
-@dataclass(frozen=True)
-class ModelRequest:
-    messages: list[dict[str, Any]] = field(repr=False)
-    text_length: int
-    encoded_media_length: int
+class ModelRequest(BaseModel):
+    """Only the gateway constructs provider messages and inline attachments."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True, hide_input_in_errors=True)
+    system: str = Field(repr=False, min_length=1)
+    instructions: str = Field(repr=False, min_length=1)
+    notes: str | None = Field(default=None, repr=False)
+    text_length: int = Field(ge=0)
+    file_bytes: bytes | None = Field(default=None, repr=False)
+    media_type: str | None = None
 
 
 class OpenRouterGateway(Runnable[ModelRequest, Output]):
@@ -160,6 +165,9 @@ class OpenRouterGateway(Runnable[ModelRequest, Output]):
         if config or kwargs:
             raise GatewayRejected("Runtime route overrides are disabled.")
         route = self.route
+        content: list[dict[str, Any]] = [{"type": "text", "text": input.instructions}]
+        if input.notes:
+            content.append({"type": "text", "text": input.notes})
         payload = {
             "model": route.model,
             "provider": {
@@ -172,20 +180,34 @@ class OpenRouterGateway(Runnable[ModelRequest, Output]):
             "response_format": self._format,
             "temperature": 0,
             "max_tokens": _MAX_OUTPUT,
-            "messages": input.messages,
+            "messages": [
+                {"role": "system", "content": input.system},
+                {"role": "user", "content": content},
+            ],
         }
-        for part in input.messages[1]["content"]:
-            if part["type"] == "file":
+        encoded = ""
+        if input.file_bytes is not None or input.media_type is not None:
+            if not input.file_bytes:
+                raise GatewayRejected("Missing extraction attachment.")
+            pdf = input.media_type == "application/pdf"
+            if pdf:
                 if not route.allow_pdf:
                     raise GatewayRejected("PDF extraction is not approved for this route.")
-                # Prevent implicit routing through an external OCR processor.
                 payload["plugins"] = [{"id": "file-parser", "pdf": {"engine": "native"}}]
-            elif part["type"] == "image_url" and not route.allow_images:
+            elif input.media_type not in ("image/png", "image/jpeg") or not route.allow_images:
                 raise GatewayRejected("Image extraction is not approved for this route.")
-        # Count JSON prompt bytes conservatively, replacing inline media with its allowance.
+            encoded = base64.b64encode(input.file_bytes).decode("ascii")
+            data = f"data:{input.media_type};base64,{encoded}"
+            if pdf:
+                content.append(
+                    {"type": "file", "file": {"filename": "document.pdf", "file_data": data}}
+                )
+            else:
+                content.append({"type": "image_url", "image_url": {"url": data}})
+        # Charge the actual serialized prompt, replacing the one inline file with its allowance.
         estimate = len(json.dumps(payload).encode()) + _MAX_OUTPUT
-        if input.encoded_media_length:
-            estimate += 128000 - input.encoded_media_length
+        if encoded:
+            estimate += 128000 - len(encoded)
         started = time.perf_counter()
         tokens_in = tokens_out = 0
         outcome = "budget_exhausted"

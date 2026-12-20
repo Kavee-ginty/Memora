@@ -1,6 +1,6 @@
 # T32 gateway verification
 
-Branch `task/T32-ai-gateway` includes `develop` through `935457f`. T09, T20
+Branch `task/T32-ai-gateway` includes `develop` through `5378c77`. T09, T20
 and T23 were Done before implementation. This is local verification for review.
 
 ## Acceptance boundary
@@ -22,7 +22,19 @@ and T23 were Done before implementation. This is local verification for review.
   packages with hashes. No LangSmith exporter, generic agent or remote tools
   are enabled. T41 owns the evaluation and tracing rollout.
 
-## Local checks
+## Checks after syncing develop
+
+The gateway constructs the provider messages and computes the inline media
+allowance. Regression cases cover rejected raw messages, tool and length
+overrides, invalid attachments, PNG and JPEG serialization and budget denial.
+
+From `backend`, `python -m pytest tests/test_t32_gateway.py tests/test_ingestion_worker.py tests/test_security_rate_limit_and_uploads.py tests/test_security_resilience_and_audit.py`
+passed all 132 checks using synthetic transports and the designated local
+PostgreSQL test database. Repository-root `python -m ruff check backend`,
+`python -m ruff format --check backend`, `python -m pip check` and
+`git diff --check` passed.
+
+## Earlier local checks at 02dbbf1
 
 | Command or check | Result |
 | --- | --- |

@@ -247,7 +247,54 @@ def test_budget_and_overrides_block_calls():
     with pytest.raises(GatewayRejected, match="budget"):
         extract(blocked)
     with pytest.raises(GatewayRejected, match="overrides"):
-        blocked.gateway.invoke(ModelRequest([], 0, 0), tools=["write"])
+        blocked.gateway.invoke(
+            ModelRequest(system="test", instructions="test", text_length=0), tools=["write"]
+        )
+
+
+@pytest.mark.parametrize("key", ["messages", "encoded_media_length", "tools"])
+def test_adapter_cannot_override_provider_payload_or_accounting(key):
+    with pytest.raises(ValidationError):
+        ModelRequest(system="test", instructions="test", text_length=0, **{key: 100000})
+
+
+@pytest.mark.parametrize("media", ["image/png", "image/jpeg"])
+def test_inline_image_uses_gateway_budget_and_format(media):
+    item = candidate()
+    item["source_locator"] = {"kind": "page", "page": 1}
+
+    def post(url, payload, key, timeout):
+        assert "plugins" not in payload
+        assert payload["messages"][1]["content"][-1] == {
+            "type": "image_url",
+            "image_url": {"url": f"data:{media};base64,YWJj"},
+        }
+        return completion(item)
+
+    request = ModelRequest(
+        system="test", instructions="test", text_length=0, file_bytes=b"abc", media_type=media
+    )
+    assert provider_for(post).gateway.invoke(request).candidates
+    blocked = provider_for(
+        lambda *args: pytest.fail("unexpected transport"),
+        budget=DailyTokenBudget(max_daily_tokens=128000),
+    )
+    with pytest.raises(GatewayRejected, match="budget"):
+        blocked.gateway.invoke(request)
+
+
+@pytest.mark.parametrize(
+    "media,data",
+    [("image/svg+xml", b"abc"), (None, b"abc"), ("image/png", None), ("application/pdf", b"")],
+)
+def test_invalid_attachment_stops_before_transport(media, data):
+    gateway = provider_for(lambda *args: pytest.fail("unexpected transport")).gateway
+    with pytest.raises(GatewayRejected):
+        gateway.invoke(
+            ModelRequest(
+                system="test", instructions="test", text_length=0, media_type=media, file_bytes=data
+            )
+        )
 
 
 def test_over_budget_usage_and_missing_usage():
