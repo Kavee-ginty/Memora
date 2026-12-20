@@ -17,6 +17,7 @@ from uuid import uuid4
 from langchain_core.runnables import Runnable, RunnableConfig
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from memora.core.ai_tracing import LangSmithExporter
 from memora.core.config import ExtractionRoute, GradingRoute
 from memora.core.resilience import (
     CIRCUIT_BREAKERS,
@@ -177,6 +178,7 @@ class OpenRouterGateway(Runnable[ModelRequest, Output]):
         prompt_version: str,
         budget: PostgresBudget | DailyTokenBudget,
         post_json: Transport | None = None,
+        traces: LangSmithExporter | None = None,
     ) -> None:
         if not api_key.get_secret_value().strip() or not 5 <= timeout <= 90:
             raise ValueError("Invalid model gateway configuration")
@@ -187,6 +189,7 @@ class OpenRouterGateway(Runnable[ModelRequest, Output]):
         self.schema = schema
         self.prompt_version = prompt_version
         self.budget = budget
+        self.traces = traces
         self._post = post_json or _post_json
         self._format = {
             "type": "json_schema",
@@ -249,7 +252,7 @@ class OpenRouterGateway(Runnable[ModelRequest, Output]):
             estimate += 128000 - len(encoded)
         started = time.perf_counter()
         tokens_in = tokens_out = 0
-        outcome = "budget_exhausted"
+        outcome = "internal"
         provider = model = "unverified"
         reservation = uuid4()
         breaker = CIRCUIT_BREAKERS.get("openrouter")
@@ -257,6 +260,7 @@ class OpenRouterGateway(Runnable[ModelRequest, Output]):
             if not self.budget.check_and_reserve(
                 estimated_tokens=estimate, reservation=reservation
             ):
+                outcome = "budget_exhausted"
                 record_security_event(
                     event_type="ai_budget_exhausted", outcome="throttled", route_class="openrouter"
                 )
@@ -319,6 +323,7 @@ class OpenRouterGateway(Runnable[ModelRequest, Output]):
             outcome = "ok"
             return result
         finally:
+            latency_ms = (time.perf_counter() - started) * 1000
             record_ai_event(
                 task=self.task,
                 model=model,
@@ -327,5 +332,15 @@ class OpenRouterGateway(Runnable[ModelRequest, Output]):
                 tokens_in=tokens_in,
                 tokens_out=tokens_out,
                 validation_outcome=outcome,
-                latency_ms=(time.perf_counter() - started) * 1000,
+                latency_ms=latency_ms,
             )
+            if self.traces:
+                self.traces.record(
+                    step=self.task,
+                    model=model,
+                    prompt_version=self.prompt_version,
+                    tokens_in=tokens_in,
+                    tokens_out=tokens_out,
+                    latency_ms=latency_ms,
+                    outcome=outcome,
+                )

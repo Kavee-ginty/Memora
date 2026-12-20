@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
+from langsmith import tracing_context
 
 type Step = Literal["extract", "verify", "stop"]
 
@@ -39,4 +40,5 @@ def run_ingestion(
     )
     graph.add_edge("extract", END)
     graph.add_edge("verify", END)
-    graph.compile(name="ingestion_v1").invoke({"step": "stop"})
+    with tracing_context(enabled=False):
+        graph.compile(name="ingestion_v1").invoke({"step": "stop"})

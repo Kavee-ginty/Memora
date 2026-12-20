@@ -4,6 +4,7 @@ from functools import lru_cache
 from ipaddress import ip_address
 from typing import Literal, Self
 from urllib.parse import urlparse
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -56,11 +57,22 @@ class GradingRoute(ExtractionRoute):
     allow_images: Literal[False] = False
 
 
+class LangSmithTraceSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    workspace_id: UUID
+    project_id: UUID
+    region: Literal["us", "eu"] = "us"
+    retention_days: int = Field(gt=0)
+    approval_ref: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$")
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=("../.env", ".env"),
         env_prefix="MEMORA_",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     environment: Environment = "local"
@@ -115,6 +127,16 @@ class Settings(BaseSettings):
     openrouter_grading_route: GradingRoute | None = None
     notifications_enabled: bool = True
     ai_daily_token_budget: int = Field(default=2_000_000, ge=1000)
+    langsmith_trace: LangSmithTraceSettings | None = None
+    langsmith_api_key: SecretStr | None = Field(default=None, repr=False)
+
+    @model_validator(mode="after")
+    def validate_langsmith_credentials(self) -> Self:
+        if self.langsmith_trace and (
+            not self.langsmith_api_key or not self.langsmith_api_key.get_secret_value().strip()
+        ):
+            raise ValueError("MEMORA_LANGSMITH_API_KEY is required for LangSmith export")
+        return self
 
     @model_validator(mode="after")
     def validate_environment_boundaries(self) -> Self:

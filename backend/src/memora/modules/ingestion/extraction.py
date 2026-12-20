@@ -13,7 +13,8 @@ from typing import Any, Literal, Protocol, Self
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationInfo, model_validator
 
-from memora.core.config import ExtractionRoute
+from memora.core.ai_tracing import LangSmithExporter, trace_exporter
+from memora.core.config import ExtractionRoute, Settings
 from memora.core.model_gateway import GatewayRejected, ModelRequest, OpenRouterGateway, Transport
 from memora.core.model_gateway import GatewayUnavailable as ExtractionUnavailable
 from memora.core.resilience import DailyTokenBudget, PostgresBudget
@@ -285,6 +286,7 @@ class OpenRouterExtractionProvider:
         budget: PostgresBudget | DailyTokenBudget,
         timeout_seconds: int = 60,
         post_json: Transport | None = None,
+        traces: LangSmithExporter | None = None,
     ) -> None:
         self.model_key = route.model
         self.gateway = OpenRouterGateway(
@@ -296,6 +298,7 @@ class OpenRouterExtractionProvider:
             prompt_version=self.prompt_version,
             budget=budget,
             post_json=post_json,
+            traces=traces,
         )
 
     def extract(
@@ -370,7 +373,7 @@ class OpenRouterExtractionProvider:
         return result
 
 
-def build_extraction_provider(settings: Any) -> ExtractionProvider:
+def build_extraction_provider(settings: Settings) -> ExtractionProvider:
     if (
         getattr(settings, "ai_extraction_enabled", True)
         and settings.extraction_provider == "openrouter"
@@ -389,5 +392,6 @@ def build_extraction_provider(settings: Any) -> ExtractionProvider:
             api_key=settings.openrouter_api_key,
             route=route,
             timeout_seconds=settings.openrouter_timeout_seconds,
+            traces=trace_exporter(settings),
         )
     return DeterministicExtractionProvider()
