@@ -86,16 +86,24 @@ def index_items(
     skipped_unchanged = 0
     excluded = 0
 
-    # Pass 1: process all revocations independently before any provider calls
-    # so stale/unapproved rows are always removed even during a provider outage.
-    pending_items: list[IndexItem] = []
+    # Pass 1: resolve revocations per (target, entity_id) before any provider calls.
+    # If any entry for a key is stale or unapproved, that key is revoked for the entire
+    # batch regardless of input order.
+    revoked_keys: set[tuple[EmbeddingTarget, UUID]] = set()
     for item in items:
         if not item.is_approved or item.is_stale:
-            store.delete_vector(
-                target=item.target,
-                entity_id=item.entity_id,
-                model_key=client.model_key,
-            )
+            revoked_keys.add((item.target, item.entity_id))
+
+    for target, entity_id in revoked_keys:
+        store.delete_vector(
+            target=target,
+            entity_id=entity_id,
+            model_key=client.model_key,
+        )
+
+    pending_items: list[IndexItem] = []
+    for item in items:
+        if (item.target, item.entity_id) in revoked_keys:
             excluded += 1
         else:
             pending_items.append(item)
