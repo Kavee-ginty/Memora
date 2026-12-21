@@ -80,7 +80,8 @@ cases per area, the floor requires every case to pass. Treat the time and cost
 caps as draft pilot budgets pending review against measured results. The gate
 rejects a previously passing case failure and a p95 latency or mean unit cost
 increase above 10% from the approved baseline. Latency uses nearest-rank p95 and
-mean cost rounds up to integer USD millionths.
+the displayed mean cost rounds up to integer USD millionths. The regression
+check compares exact cost totals across the same complete set of cases.
 
 Before changing the promoted model, prompt, or workflow version, run the frozen
 suite against the designated non-production implementation. Record and approve
@@ -127,6 +128,10 @@ matches the configured workspace and UUID and still uses the short-lived tier.
 Keep sharing and retention-extending features disabled.
 [LangSmith address resolution](https://reference.langchain.com/go/langsmith/SessionService/Resolve).
 [LangSmith Cloud trace retention](https://docs.langchain.com/langsmith/fleet/essentials#traces).
+
+Each grading attempt generates a random correlation ID shared by the provider
+and validation runs. Use this metadata field to match the two records. Missing
+provider token counts appear as null. Local validation uses zero tokens.
 
 Exporter failures pause delivery for 60 seconds, with safe warnings. A full queue
 drops traces so feedback and ingestion can continue. Verify with synthetic input
