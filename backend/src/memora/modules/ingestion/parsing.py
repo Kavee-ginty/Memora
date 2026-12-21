@@ -549,7 +549,6 @@ def parse_document(
                 is_scanned = not bool(raw_text)
 
                 if is_scanned:
-                    derivative_id = tracker.register()
                     ocr_res = ocr.extract_text(
                         payload=payload,
                         media_type=detected,
@@ -559,7 +558,7 @@ def parse_document(
                     regions = _build_regions_from_text(
                         text=cleaned,
                         page_number=page_num,
-                        derivative_id=derivative_id,
+                        derivative_id=doc_derivative_id,
                         base_confidence=ocr_res.confidence,
                         from_ocr=True,
                         is_handwritten=ocr_res.is_handwritten,
