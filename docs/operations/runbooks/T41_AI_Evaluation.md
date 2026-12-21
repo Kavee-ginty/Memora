@@ -95,6 +95,10 @@ thresholds. The approval references identify external decisions.
 python -m memora.ai_evaluation gate --policy approved-policy.json --baseline baseline.json --candidate candidate.json --release release.json
 ```
 
+For another approved dataset version, pass the same `--dataset` path to
+`case`, `report`, `combine`, and `gate`. The default is Physics v1. A different
+manifest requires matching policy and run digests.
+
 The release JSON has `approval_ref`, `candidate_digest` and `routes`. It uses the
 candidate's `run_digest` and exact `routes` from its report. The gate must return
 exit code 0 before release. Exit 1 indicates a failed gate. Exit 2 indicates

@@ -267,16 +267,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     combine = commands.add_parser("combine", help="Combine separately recorded case batches")
     combine.add_argument("--review-ref", required=True)
     combine.add_argument("runs", nargs="+", type=Path)
-    for command in (case_parser, report_parser, combine):
-        command.add_argument("--dataset", type=Path, default=CATALOG / "physics-v1.json")
     gate = commands.add_parser("gate", help="Fail unless the full reviewed promotion gate passes")
+    for command in (case_parser, report_parser, combine, gate):
+        command.add_argument("--dataset", type=Path, default=CATALOG / "physics-v1.json")
     gate.add_argument("--policy", type=Path, default=CATALOG / "thresholds-v1.json")
     gate.add_argument("--baseline", type=Path, required=True)
     gate.add_argument("--candidate", type=Path, required=True)
     gate.add_argument("--release", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        dataset = _read(Dataset, getattr(args, "dataset", CATALOG / "physics-v1.json"))
+        dataset = _read(Dataset, args.dataset)
         if args.command == "case":
             case = next((case for case in dataset.cases if case.id == args.id), None)
             if case is None:

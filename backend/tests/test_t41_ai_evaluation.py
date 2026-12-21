@@ -304,6 +304,31 @@ def release_evidence():
     return dataset, policy, run
 
 
+def test_gate_uses_the_reviewed_manifest(tmp_path, release_evidence, capsys):
+    dataset, policy, run = release_evidence
+    dataset = dataset.model_copy(update={"version": "synthetic-v2"})
+    run = run.model_copy(update={"dataset_digest": digest(dataset)})
+    policy = policy.model_copy(
+        update={"dataset_digest": digest(dataset), "baseline_digest": digest(run)}
+    )
+    target = Release(approval_ref="test-only", routes=run.routes, candidate_digest=digest(run))
+    args = ["gate"]
+    for name, document in [
+        ("policy", policy),
+        ("baseline", run),
+        ("candidate", run),
+        ("release", target),
+        ("dataset", dataset),
+    ]:
+        path = tmp_path / f"{name}.json"
+        path.write_text(document.model_dump_json(), encoding="utf8")
+        args.extend([f"--{name}", str(path)])
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["passed"]
+    assert main(args[:-2]) == 1
+    assert "missing approval for thresholds on this dataset" in capsys.readouterr().out
+
+
 def test_gate_fails_for_missing_evidence_and_regressions(release_evidence):
     dataset, policy, baseline = release_evidence
 
