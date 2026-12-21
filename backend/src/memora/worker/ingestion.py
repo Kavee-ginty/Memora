@@ -866,6 +866,8 @@ def build_worker(
     derivative_deleter: Callable[[str], bool] | None = None,
 ) -> IngestionWorker:
     from memora.db.runtime import database_engine
+    from memora.modules.ingestion.ocr import build_ocr_provider_from_env
+    from memora.modules.ingestion.scanners import build_scanner_from_env
 
     if settings.database_url is None:
         raise RuntimeError("MEMORA_DATABASE_URL is required for the ingestion worker")
@@ -878,8 +880,8 @@ def build_worker(
         settings,
         protector=protector,
         worker_id=f"ingestion-{uuid4()}",
-        scanner=scanner,
-        ocr_provider=ocr_provider,
+        scanner=scanner if scanner is not None else build_scanner_from_env(),
+        ocr_provider=ocr_provider if ocr_provider is not None else build_ocr_provider_from_env(),
         derivative_deleter=derivative_deleter,
     )
 
