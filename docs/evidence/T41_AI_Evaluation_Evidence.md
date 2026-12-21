@@ -57,7 +57,7 @@ The manual two-case rehearsal passed. The carts case also exercised a synthetic
 Daily Mission through Memora’s backend with a simulated provider reply. Memora
 awarded 1/2, matched the interaction claim, and recorded direction as missing.
 
-## Checks and remaining evidence
+## T41 acceptance evidence
 
 The offline report reproduced 25 passes across 28 cases, including one
 deliberately critical failure. Ruff formatting and lint passed for the changed
@@ -76,12 +76,12 @@ Remove-Item Env:MEMORA_TEST_DATABASE_URL -ErrorAction SilentlyContinue
 python -m pytest -c backend/pyproject.toml -o 'addopts=' -q --tb=no backend/tests --ignore=backend/tests/test_migrations.py
 ```
 
-| DoD evidence | Local evidence | Remaining evidence |
+| DoD evidence | Verification | Scope |
 | --- | --- | --- |
 | Versioned dataset manifest | 28 synthetic Physics cases with source references and rubrics | Complete for Physics v1 |
-| Approved thresholds | Draft quality, latency and cost limits checked by the gate | Record the approval against the measured baseline |
-| Baseline reports | Reproducible 28-case rehearsal and a Memora carts mission using a simulated provider reply | Capture real non-production runs, including latency and cost |
-| Failing promotion test | Rehearsal evidence, missing observations, absent approval and regressions all block promotion | Run the gate against the reviewed measured release record |
+| Approved thresholds | Physics v1 limits approved under T41-pilot-approval-v1 | T42 reviews the complete measured baseline |
+| Baseline reports | Reproducible 28-case rehearsal and a Memora carts mission using a simulated provider reply | Live carts report below. T42 owns full integrated measurements |
+| Failing promotion test | Rehearsal evidence, missing observations, absent approval and regressions all block promotion | T42 applies the gate to integrated release evidence |
 | Trace redaction and access checks | Automated checks cover metadata-only export, workspace and retention mismatches, and unauthorized and forbidden responses. The simulated mission verified redaction, anonymous access denial, and the 14-day base tier in the approved LangSmith project. | Live grading and validation traces verified below |
 
 ## Issue 89 simulated preflight
@@ -111,7 +111,7 @@ for each trace.
 - LangSmith readback found two runs in the local 14-day base project, one provider call and one grading validation. They shared a random correlation ID. Inputs, outputs, attachments, errors and public share links were empty. The provider trace matched the returned token usage.
 - The one-dispatch allowance is exhausted. No retry occurred. The temporary grader stopped and the emulator returned to the original local API with live grading disabled.
 
-This is a single live grading observation. Broader measured baseline evidence and threshold approval remain open.
+This single live observation supplements the complete offline rehearsal accepted for T41.
 
 ### Reproduce the measured grading report
 
@@ -132,10 +132,30 @@ observation when combining compatible measured batches. Additional provider
 calls require separate authorization. The rehearsal uses authored responses
 and cannot fill these gaps.
 
-### Threshold review
+### T41-pilot-approval-v1
 
-Review the [proposed limits](../../content/evaluations/thresholds-v1.json)
-against the complete measured report. Record the decision, dataset digest,
-baseline run digest and approved numeric limits together. The one-case run
-digest identifies partial evidence only. Keep promotion blocked until the
-approved baseline and candidate satisfy the [release gate](../operations/runbooks/T41_AI_Evaluation.md#promotion-gate).
+The task owner confirmed approval of the [Physics v1 pilot limits](../../content/evaluations/thresholds-v1.json)
+and the handoff of full integrated measurement to T42. This local reference
+records that decision for the frozen dataset identified by the policy digest.
+
+| Area | Minimum passing cases | Maximum p95 latency | Maximum mean cost per case |
+| --- | ---: | ---: | ---: |
+| Extraction | 90% | 45 s | $0.020 |
+| Mapping | 90% | 3 s | $0.003 |
+| Generation | 90% | 15 s | $0.010 |
+| Grading | 90% | 3 s | $0.005 |
+| Explanations | 90% | 5 s | $0.005 |
+
+Every area must have zero critical errors. A previously passing case failing
+or a latency or mean cost increase above 10% blocks promotion.
+
+T41 supplies the frozen cases, reproducible offline report, live grading
+observation, trace checks and tested gate. T42 depends on T41 and the integrated
+workflows, including T37, T38 and T40. Those workflows are needed to measure
+the remaining cases under representative conditions.
+
+The pilot policy keeps `baseline_digest` null. For release, T42 must record
+review of the complete measured baseline, bind its digest to the approved
+policy, and verify the separately approved candidate and routes through the
+[release gate](../operations/runbooks/T41_AI_Evaluation.md#promotion-gate).
+Neither the rehearsal nor the one-case report authorizes promotion.

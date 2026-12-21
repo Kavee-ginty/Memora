@@ -74,10 +74,11 @@ for the results and the evidence needed to close the task.
 
 ## Promotion gate
 
-The [threshold proposal](../../../content/evaluations/thresholds-v1.json) uses a
+The [approved pilot policy](../../../content/evaluations/thresholds-v1.json) uses a
 90% fully passing case floor per area and zero critical errors. With five or six
-cases per area, the floor requires every case to pass. Treat the time and cost
-caps as draft pilot budgets pending review against measured results. The gate
+cases per area, the floor requires every case to pass. The [pilot approval](../../evidence/T41_AI_Evaluation_Evidence.md#t41-pilot-approval-v1)
+covers these limits for Physics v1. T42 collects the complete measured baseline
+and records its review before release. The gate
 rejects a previously passing case failure and a p95 latency or mean unit cost
 increase above 10% from the approved baseline. Latency uses nearest-rank p95 and
 the displayed mean cost rounds up to integer USD millionths. The regression
