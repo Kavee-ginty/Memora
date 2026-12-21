@@ -111,6 +111,7 @@ class IngestionWorker:
         if now - self._last_reconcile >= RECONCILE_INTERVAL_SECONDS:
             self._last_reconcile = now
             self.reconcile()
+            self.retry_pending_derivatives()
         job = self._claim_job()
         if job is None:
             return False
@@ -357,6 +358,7 @@ class IngestionWorker:
                 logger.exception("manual text could not be decrypted")
                 return [], "extraction_failed"
         sources: list[tuple[dict[str, Any], bytes]] = []
+        parsed_by_key: dict[str, str] = {}
         for upload in context["uploads"]:
             try:
                 observed = self.storage.head_object(upload["object_key"])
@@ -390,7 +392,7 @@ class IngestionWorker:
                         self._pending_derivatives.append(rec.derivative_id)
                 parsed_text = "\n\n".join(p.text for p in parsed.pages if p.text).strip()
                 if parsed_text:
-                    manual_text = f"{manual_text}\n\n{parsed_text}" if manual_text else parsed_text
+                    parsed_by_key[upload["object_key"]] = parsed_text
             except StorageUnavailable:
                 return [], "source_unavailable"
             except (DocumentParsingError, ScannerUnavailableError) as exc:
@@ -399,7 +401,9 @@ class IngestionWorker:
                 return [], "source_unavailable" if exc.retryable else exc.code
             sources.append((upload, file_bytes))
         try:
-            candidates = self._extract_from_sources(context, sources, manual_text)
+            candidates = self._extract_from_sources(
+                context, sources, manual_text, parsed_by_key=parsed_by_key
+            )
         except NoExtractableContent:
             return [], "no_extractable_content"
         except GatewayRejected:
@@ -416,6 +420,8 @@ class IngestionWorker:
         context: dict[str, Any],
         sources: list[tuple[dict[str, Any], bytes]],
         manual_text: str | None,
+        *,
+        parsed_by_key: dict[str, str] | None = None,
     ) -> list[Any]:
         """Run one provider call per source so every upload contributes candidates.
 
@@ -443,8 +449,12 @@ class IngestionWorker:
                 )
             return candidates
         empty_source = False
+        per_upload_text = parsed_by_key or {}
         for upload, file_bytes in sources:
             call_text, pending_text = pending_text, None
+            doc_text = per_upload_text.get(upload["object_key"])
+            if doc_text:
+                call_text = f"{call_text}\n\n{doc_text}" if call_text else doc_text
             try:
                 candidates.extend(
                     self.extractor.extract(
@@ -805,7 +815,13 @@ class IngestionWorker:
         )
 
 
-def build_worker(settings: Settings) -> IngestionWorker:
+def build_worker(
+    settings: Settings,
+    *,
+    scanner: Callable[[bytes, str], None] | None = None,
+    ocr_provider: OcrProvider | None = None,
+    derivative_deleter: Callable[[str], bool] | None = None,
+) -> IngestionWorker:
     from memora.db.runtime import database_engine
 
     if settings.database_url is None:
@@ -819,6 +835,9 @@ def build_worker(settings: Settings) -> IngestionWorker:
         settings,
         protector=protector,
         worker_id=f"ingestion-{uuid4()}",
+        scanner=scanner,
+        ocr_provider=ocr_provider,
+        derivative_deleter=derivative_deleter,
     )
 
 
