@@ -178,7 +178,10 @@ class PrivateNemotronEmbeddingClient:
             )
 
         returned_model = payload.get("model")
-        if returned_model != self.model_key:
+        accepted_models = {self.model_key}
+        if "/" in self.model_key:
+            accepted_models.add(self.model_key.split("/", 1)[1])
+        if returned_model not in accepted_models:
             raise EmbeddingModelMismatchError(
                 f"Expected model {self.model_key!r}, received {returned_model!r}."
             )
