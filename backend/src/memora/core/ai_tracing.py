@@ -56,15 +56,16 @@ class LangSmithExporter:
         step: str,
         model: str,
         prompt_version: str,
-        tokens_in: int,
-        tokens_out: int,
+        tokens_in: int | None,
+        tokens_out: int | None,
         latency_ms: float,
         outcome: str,
     ) -> None:
         if step not in _STEPS or outcome not in _ERRORS:
             return
         if not 0 <= latency_ms <= 3_600_000 or not all(
-            type(count) is int and 0 <= count <= 2**31 - 1 for count in (tokens_in, tokens_out)
+            count is None or (type(count) is int and 0 <= count <= 2**31 - 1)
+            for count in (tokens_in, tokens_out)
         ):
             return
         if model != "unverified" and (len(model) > 64 or not _MODEL.fullmatch(model)):

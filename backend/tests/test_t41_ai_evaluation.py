@@ -46,6 +46,24 @@ def project_response(exporter):
     }
 
 
+def test_missing_usage_is_distinct_from_reported_zero(exporter):
+    response = completion(candidate())
+    response.pop("usage")
+    gateway = provider_for(lambda *_: response).gateway
+    gateway.traces = exporter
+    request = ModelRequest(system="fixture", instructions="fixture", text_length=7)
+    gateway.invoke(request)
+    missing = exporter._queue.get_nowait()["extra"]["metadata"]
+    assert missing["tokens_in"] is None and missing["tokens_out"] is None
+
+    # A zero count is still rejected by the gateway's accounting policy.
+    response["usage"] = {"prompt_tokens": 0, "completion_tokens": 0}
+    with pytest.raises(GatewayRejected):
+        gateway.invoke(request)
+    zero = exporter._queue.get_nowait()["extra"]["metadata"]
+    assert zero["tokens_in"] == zero["tokens_out"] == 0
+
+
 def test_gateway_exports_allowlisted_metadata_on_success_and_rejection(exporter, monkeypatch):
     requests = []
 

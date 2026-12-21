@@ -251,7 +251,7 @@ class OpenRouterGateway(Runnable[ModelRequest, Output]):
         if encoded:
             estimate += 128000 - len(encoded)
         started = time.perf_counter()
-        tokens_in = tokens_out = 0
+        tokens_in = tokens_out = None
         outcome = "internal"
         provider = model = "unverified"
         reservation = uuid4()
@@ -292,10 +292,12 @@ class OpenRouterGateway(Runnable[ModelRequest, Output]):
                     if (
                         type(incoming) is int
                         and type(outgoing) is int
-                        and 0 < incoming <= 2**31 - 1
-                        and 0 < outgoing <= 2**31 - 1 - incoming
+                        and 0 <= incoming <= 2**31 - 1
+                        and 0 <= outgoing <= 2**31 - 1 - incoming
                     ):
                         tokens_in, tokens_out = incoming, outgoing
+                        if incoming == 0 or outgoing == 0:
+                            raise ValueError("Invalid usage metadata")
                         self.budget.record_actual(
                             incoming + outgoing,
                             estimated_reserved=estimate,
