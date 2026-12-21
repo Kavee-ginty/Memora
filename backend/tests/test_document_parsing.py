@@ -355,6 +355,76 @@ def test_worker_enforces_scanner_forwards_parsed_text_and_retries_cleanup() -> N
     should_delete["ok"] = True
     assert worker.retry_pending_derivatives() == ()
 
+
+def test_worker_keeps_parsed_text_isolated_per_upload() -> None:
+    import hashlib
+    from types import SimpleNamespace
+
+    pytest.importorskip("langchain_core")
+    from memora.worker.ingestion import IngestionWorker
+
+    pdf1 = _make_pdf(["First document describes momentum p = mv."])
+    pdf2 = _make_pdf(["Second document describes entropy S = k ln W."])
+    blobs = {"obj-1": pdf1, "obj-2": pdf2}
+    extracted_calls: list[tuple[str, str | None]] = []
+
+    class _FakeStorage:
+        def head_object(self, key: str) -> SimpleNamespace:
+            return SimpleNamespace(
+                object_key=key, byte_size=len(blobs[key]), content_type="application/pdf"
+            )
+
+        def get_object(self, key: str) -> bytes:
+            return blobs[key]
+
+        def delete_object(self, _key: str) -> None:
+            pass
+
+    class _FakeExtractor:
+        supports_files = True
+
+        def extract(self, *, manual_text, file_bytes, media_type, declared_name, aliases):
+            extracted_calls.append((declared_name, manual_text))
+            return []
+
+    settings = SimpleNamespace(environment="production", upload_max_bytes=10_000_000)
+    context = {
+        "update": {"id": "upd-2", "manual_text_ciphertext": None},
+        "uploads": [
+            {
+                "object_key": "obj-1",
+                "declared_name": "first.pdf",
+                "declared_media_type": "application/pdf",
+                "content_sha256": hashlib.sha256(pdf1).hexdigest(),
+            },
+            {
+                "object_key": "obj-2",
+                "declared_name": "second.pdf",
+                "declared_media_type": "application/pdf",
+                "content_sha256": hashlib.sha256(pdf2).hexdigest(),
+            },
+        ],
+        "aliases": [],
+    }
+
+    worker = IngestionWorker(
+        engine=None,  # type: ignore[arg-type]
+        settings=settings,  # type: ignore[arg-type]
+        extractor=_FakeExtractor(),  # type: ignore[arg-type]
+        storage=_FakeStorage(),  # type: ignore[arg-type]
+        scanner=lambda _payload, _media_type: None,
+        derivative_deleter=lambda _did: True,
+    )
+    _candidates, failure = worker._extract_candidates(context)
+    assert failure is None
+    assert len(extracted_calls) == 2
+    first_name, first_text = extracted_calls[0]
+    second_name, second_text = extracted_calls[1]
+    assert first_name == "first.pdf"
+    assert second_name == "second.pdf"
+    assert first_text is not None and "momentum" in first_text and "entropy" not in first_text
+    assert second_text is not None and "entropy" in second_text and "momentum" not in second_text
+
     with pytest.raises(DocumentParsingError) as exc_info:
         parse_document(payload=_make_pdf(["hello"]), expired=True)
     assert exc_info.value.status_code == 410
