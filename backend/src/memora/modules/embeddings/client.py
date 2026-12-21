@@ -15,11 +15,11 @@ import math
 from typing import Any, Protocol
 from urllib.parse import urlparse
 
-DEFAULT_MODEL_KEY = "nvidia/nemotron-3.5-embed-1b"
+DEFAULT_MODEL_KEY = "openai/text-embedding-3-large"
 EMBEDDING_DIMENSIONS = 2048
 MAX_PRIVATE_FRAGMENT_CHARS = 2_000
 _DISALLOWED_PUBLIC_HOSTS = frozenset(
-    {"api.openai.com", "openrouter.ai", "api.cohere.ai", "api-inference.huggingface.co"}
+    {"api.openai.com", "api.cohere.ai", "api-inference.huggingface.co"}
 )
 
 
@@ -162,7 +162,6 @@ class PrivateNemotronEmbeddingClient:
         body = {
             "model": self.model_key,
             "input": bounded,
-            "input_type": "passage",
             "dimensions": EMBEDDING_DIMENSIONS,
         }
         status, payload = self._transport.post(
