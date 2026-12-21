@@ -7,6 +7,7 @@ import re
 import time
 from dataclasses import replace
 from typing import Literal, TypedDict
+from uuid import uuid4
 
 from langgraph.graph import END, START, StateGraph
 from langsmith import tracing_context
@@ -218,6 +219,7 @@ class SemanticGrader:
         }
         normalized = ""
         proposal = None
+        correlation_id = uuid4()
 
         def prepare(state: Progress) -> Progress:
             nonlocal normalized
@@ -256,7 +258,7 @@ class SemanticGrader:
             evidence["requested_model"] = self.gateway.route.model
             evidence["requested_provider"] = self.gateway.route.provider_name
             try:
-                proposal = self.gateway.invoke(request)
+                proposal = self.gateway.invoke(request, correlation_id=correlation_id)
                 evidence["model"] = self.gateway.route.model
                 evidence["provider"] = self.gateway.route.provider_name
             except GatewayRejected:
@@ -276,6 +278,7 @@ class SemanticGrader:
                 if self.gateway.traces:
                     self.gateway.traces.record(
                         step="grading_validation",
+                        correlation_id=correlation_id,
                         model=self.gateway.route.model,
                         prompt_version=PROMPT,
                         tokens_in=0,

@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from typing import Any, TypeVar
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from langchain_core.runnables import Runnable, RunnableConfig
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
@@ -201,7 +201,12 @@ class OpenRouterGateway(Runnable[ModelRequest, Output]):
         }
 
     def invoke(
-        self, input: ModelRequest, config: RunnableConfig | None = None, **kwargs: Any
+        self,
+        input: ModelRequest,
+        config: RunnableConfig | None = None,
+        *,
+        correlation_id: UUID | None = None,
+        **kwargs: Any,
     ) -> Output:
         # Do not pass private messages into LangChain's callback/tracing machinery.
         if config or kwargs:
@@ -339,6 +344,7 @@ class OpenRouterGateway(Runnable[ModelRequest, Output]):
             if self.traces:
                 self.traces.record(
                     step=self.task,
+                    correlation_id=correlation_id,
                     model=model,
                     prompt_version=self.prompt_version,
                     tokens_in=tokens_in,

@@ -1,5 +1,5 @@
 import json
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from langsmith import get_tracing_context, tracing_context
@@ -44,6 +44,37 @@ def project_response(exporter):
         "trace_tier": "LONG_LIVED",
         "longlived_ttl_days": 30,
     }
+
+
+def test_grading_pairs_have_fresh_private_correlation_ids(exporter):
+    from memora.core.resilience import DailyTokenBudget
+    from memora.modules.questions.models import ShortAnswerText
+    from memora.modules.questions.semantic import SemanticGrader
+    from test_questions_grading import short_answer_snapshot
+    from test_t39_semantic import CONFIG, DIRECTION, finding, reply
+
+    payloads = []
+
+    def post(url, payload, key, timeout):
+        payloads.append(payload)
+        return reply(finding("direction", DIRECTION), finding("magnitude"))
+
+    grader = SemanticGrader(Settings(**CONFIG), None, post_json=post)
+    grader.gateway.traces = exporter
+    grader.gateway.budget = DailyTokenBudget()
+    ids = set()
+    for _ in range(2):
+        grader.grade(short_answer_snapshot(), ShortAnswerText(type="short_answer", text=DIRECTION))
+        provider = exporter._queue.get_nowait()
+        validation = exporter._queue.get_nowait()
+        assert (provider["name"], validation["name"]) == ("short_answer", "grading_validation")
+        correlation = provider["extra"]["metadata"]["correlation_id"]
+        assert UUID(correlation).version == 4
+        assert validation["extra"]["metadata"]["correlation_id"] == correlation
+        assert correlation not in json.dumps(payloads)
+        assert DIRECTION not in json.dumps([provider, validation])
+        ids.add(correlation)
+    assert len(ids) == 2
 
 
 def test_missing_usage_is_distinct_from_reported_zero(exporter):
@@ -116,6 +147,7 @@ def test_gateway_exports_allowlisted_metadata_on_success_and_rejection(exporter,
     metadata = ok["extra"]["metadata"]
     assert set(metadata) == {
         "environment",
+        "correlation_id",
         "model",
         "prompt_version",
         "tokens_in",

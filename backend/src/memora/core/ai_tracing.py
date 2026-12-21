@@ -12,7 +12,7 @@ from queue import Full, Queue
 from threading import Thread
 from typing import Literal
 from urllib.parse import urlencode
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from pydantic import SecretStr
 
@@ -60,6 +60,7 @@ class LangSmithExporter:
         tokens_out: int | None,
         latency_ms: float,
         outcome: str,
+        correlation_id: UUID | None = None,
     ) -> None:
         if step not in _STEPS or outcome not in _ERRORS:
             return
@@ -71,6 +72,8 @@ class LangSmithExporter:
         if model != "unverified" and (len(model) > 64 or not _MODEL.fullmatch(model)):
             return
         if len(prompt_version) > 64 or not _PROMPT.fullmatch(prompt_version):
+            return
+        if correlation_id is not None and not isinstance(correlation_id, UUID):
             return
         ended = datetime.now(UTC)
         started = ended - timedelta(milliseconds=latency_ms)
@@ -90,6 +93,7 @@ class LangSmithExporter:
             "extra": {
                 "metadata": {
                     "environment": self.environment,
+                    "correlation_id": str(correlation_id or uuid4()),
                     "model": model,
                     "prompt_version": prompt_version,
                     "tokens_in": tokens_in,
