@@ -112,3 +112,30 @@ for each trace.
 - The one-dispatch allowance is exhausted. No retry occurred. The temporary grader stopped and the emulator returned to the original local API with live grading disabled.
 
 This is a single live grading observation. Broader measured baseline evidence and threshold approval remain open.
+
+### Reproduce the measured grading report
+
+The [measured carts observation](../../content/evaluations/measured-carts-v1.json)
+uses server-side attempt time (1,203 ms) and rounds the reported cost of
+159.65 USD millionths to 160 for the integer field. Memora earned both grading
+checks for correctly assigning the student partial credit and identifying the
+missing claim.
+
+```powershell
+$env:PYTHONPATH = 'backend/src'
+python -m memora.ai_evaluation report content/evaluations/measured-carts-v1.json
+```
+
+The report lists 27 missing cases across extraction (6), mapping (6),
+generation (5), grading (5) and explanations (5). Preserve the original
+observation when combining compatible measured batches. Additional provider
+calls require separate authorization. The rehearsal uses authored responses
+and cannot fill these gaps.
+
+### Threshold review
+
+Review the [proposed limits](../../content/evaluations/thresholds-v1.json)
+against the complete measured report. Record the decision, dataset digest,
+baseline run digest and approved numeric limits together. The one-case run
+digest identifies partial evidence only. Keep promotion blocked until the
+approved baseline and candidate satisfy the [release gate](../operations/runbooks/T41_AI_Evaluation.md#promotion-gate).
