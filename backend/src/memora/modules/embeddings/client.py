@@ -162,8 +162,8 @@ class PrivateNemotronEmbeddingClient:
         body = {
             "model": self.model_key,
             "input": bounded,
+            "input_type": "passage",
             "dimensions": EMBEDDING_DIMENSIONS,
-            "retain": False,
         }
         status, payload = self._transport.post(
             self._endpoint_url,

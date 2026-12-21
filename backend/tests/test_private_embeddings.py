@@ -106,7 +106,7 @@ def test_private_client_sends_zero_retention_headers_and_bounds_fragment() -> No
     assert call["headers"]["Authorization"] == "Bearer synthetic-token"
     assert call["headers"]["X-No-Retention"] == "true"
     assert call["headers"]["X-Data-Retention"] == "none"
-    assert call["body"]["retain"] is False
+    assert call["body"]["input_type"] == "passage"
     assert call["body"]["dimensions"] == EMBEDDING_DIMENSIONS
     assert call["body"]["model"] == DEFAULT_MODEL_KEY
     assert len(call["body"]["input"]) == MAX_PRIVATE_FRAGMENT_CHARS
