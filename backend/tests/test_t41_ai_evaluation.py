@@ -168,6 +168,48 @@ def test_unauthorized_langsmith_key_cannot_send_a_run(exporter, status, monkeypa
     assert requests == [("GET", f"/api/v2/sessions?id={exporter.config.project_id}")]
 
 
+@pytest.mark.parametrize(
+    "mismatch",
+    [None, "agent project", "workspace", "retention"],
+)
+def test_agent_trace_requires_an_exact_environment_and_base_retention(mismatch, monkeypatch):
+    config = LangSmithTraceSettings(
+        workspace_id=uuid4(),
+        project_id=uuid4(),
+        agent_id="memora-t41-dev",
+        retention_days=14,
+        approval_ref="synthetic-base-approval",
+    )
+    exporter = LangSmithExporter("local", config, SecretStr("synthetic-fixture"))
+    requests = []
+    project = {
+        "id": str(config.project_id),
+        "tenant_id": str(uuid4() if mismatch == "workspace" else config.workspace_id),
+        "type": "AGENT",
+        "trace_tier": "LONG_LIVED" if mismatch == "retention" else "SHORT_LIVED",
+    }
+
+    def request(method, path, body=None):
+        requests.append((method, path))
+        if path.startswith("/api/v1/sessions/resolutions?"):
+            assert path.endswith("kind=AGENT&id=memora-t41-dev&environment=LOCAL")
+            return json.dumps(
+                {"session_id": str(uuid4() if mismatch == "agent project" else config.project_id)}
+            ).encode()
+        if path == f"/api/v2/sessions/{config.project_id}":
+            return json.dumps(project).encode()
+        return b""
+
+    monkeypatch.setattr(exporter, "_request", request)
+    if mismatch:
+        with pytest.raises(ValueError, match="reviewed"):
+            exporter._send({})
+        assert all(method == "GET" for method, _ in requests)
+    else:
+        exporter._send({})
+        assert requests[-1] == ("POST", "/api/v1/runs")
+
+
 def test_ambient_tracing_is_disabled_inside_ingestion():
     def extract():
         assert get_tracing_context()["enabled"] is False

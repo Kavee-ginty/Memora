@@ -11,6 +11,7 @@ from functools import cache
 from queue import Full, Queue
 from threading import Thread
 from typing import Literal
+from urllib.parse import urlencode
 from uuid import uuid4
 
 from pydantic import SecretStr
@@ -123,29 +124,57 @@ class LangSmithExporter:
         finally:
             conn.close()
 
+    def _read_project_metadata(self, path: str) -> dict:
+        response = self._request("GET", path)
+        if len(response) > 16384:
+            raise ValueError("LangSmith project response exceeds limit")
+        data = json.loads(response)
+        if not isinstance(data, dict):
+            raise ValueError("LangSmith project could not be verified")
+        return data
+
+    def _verify_project(self) -> None:
+        project_id = str(self.config.project_id)
+        if self.config.agent_id:
+            address = urlencode(
+                {
+                    "kind": "AGENT",
+                    "id": self.config.agent_id,
+                    "environment": self.environment.upper(),
+                }
+            )
+            resolution = self._read_project_metadata(f"/api/v1/sessions/resolutions?{address}")
+            if resolution.get("session_id") != project_id:
+                raise ValueError("LangSmith agent does not address the reviewed project")
+            project = self._read_project_metadata(f"/api/v2/sessions/{project_id}")
+            retention_matches = (
+                project.get("type") == "AGENT" and project.get("trace_tier") == "SHORT_LIVED"
+            )
+        else:
+            page = self._read_project_metadata(f"/api/v2/sessions?id={project_id}")
+            items = page.get("items")
+            if not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict):
+                raise ValueError("LangSmith project could not be verified")
+            project = items[0]
+            retention_matches = (
+                project.get("type") == "PROJECT"
+                and project.get("name") == f"memora-{self.environment}"
+                and project.get("trace_tier") == "LONG_LIVED"
+                and type(project.get("longlived_ttl_days")) is int
+                and project["longlived_ttl_days"] == self.config.retention_days
+            )
+        if (
+            project.get("id") != project_id
+            or project.get("tenant_id") != str(self.config.workspace_id)
+            or not retention_matches
+        ):
+            raise ValueError("LangSmith project does not match reviewed settings")
+
     def _send(self, run: dict) -> None:
         if time.monotonic() < self._retry_after:
             return
         if time.monotonic() >= self._verified_until:
-            response = self._request("GET", f"/api/v2/sessions?id={self.config.project_id}")
-            if len(response) > 16384:
-                raise ValueError("LangSmith project response exceeds limit")
-            page = json.loads(response)
-            items = page.get("items") if isinstance(page, dict) else None
-            if not isinstance(items, list) or len(items) != 1:
-                raise ValueError("LangSmith project could not be verified")
-            project = items[0]
-            if (
-                not isinstance(project, dict)
-                or project.get("id") != str(self.config.project_id)
-                or project.get("tenant_id") != str(self.config.workspace_id)
-                or project.get("name") != f"memora-{self.environment}"
-                or project.get("type") != "PROJECT"
-                or project.get("trace_tier") != "LONG_LIVED"
-                or type(project.get("longlived_ttl_days")) is not int
-                or project["longlived_ttl_days"] != self.config.retention_days
-            ):
-                raise ValueError("LangSmith project does not match reviewed settings")
+            self._verify_project()
             self._verified_until = time.monotonic() + 60
         self._request("POST", "/api/v1/runs", run)
 

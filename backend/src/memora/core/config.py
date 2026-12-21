@@ -62,9 +62,16 @@ class LangSmithTraceSettings(BaseModel):
 
     workspace_id: UUID
     project_id: UUID
+    agent_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
     region: Literal["us", "eu"] = "us"
     retention_days: int = Field(gt=0)
     approval_ref: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$")
+
+    @model_validator(mode="after")
+    def verify_base_retention(self) -> Self:
+        if self.agent_id and self.retention_days != 14:
+            raise ValueError("LangSmith agent export requires the approved 14-day base tier")
+        return self
 
 
 class Settings(BaseSettings):
