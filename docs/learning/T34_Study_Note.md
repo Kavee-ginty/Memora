@@ -52,3 +52,11 @@ The parser guarantees that unsafe, corrupt, truncated, or over-limit PDFs and im
   - `DerivativeTracker` failure/expiry reconciliation, no-deleter guard, and failed-delete retry
 - **Lint:** `ruff check` clean on `parsing.py`, `worker/ingestion.py`, and `test_document_parsing.py`.
 - **CI note:** `.gitleaksignore` entry for the non-secret OCR placeholder identifier in `parsing.py` was reworded to avoid self-triggering gitleaks assignment detection.
+
+## 5. Re-review Fixes (PR #87)
+- **Scanned-page derivative budget**: Scanned PDF pages now reuse the document-level derivative slot (`doc_derivative_id`) instead of registering one slot per page. Both 20-page and 30-page scanned PDFs now succeed within `MAX_PROCESSING_DERIVATIVES = 20`.
+- **Worker screening, OCR routing, and provenance forwarding**: `IngestionWorker` now accepts optional `scanner`, `ocr_provider`, and `derivative_deleter`, enforces `require_scanner=True` in `staging` and `production`, and forwards parsed page text instead of discarding `parse_document`'s output.
+- **Retryable cleanup**: Unresolved derivative IDs whose deletion failed are retained on `IngestionWorker._pending_derivatives` and can be retried via `IngestionWorker.retry_pending_derivatives()`.
+- **Tests added**:
+  - `test_scanned_pdf_boundary_stays_within_derivative_cap[20]` and `[30]`
+  - `test_worker_enforces_scanner_forwards_parsed_text_and_retries_cleanup` (guarded with `pytest.importorskip("langchain_core")` for minimal local venvs; runs in CI)
