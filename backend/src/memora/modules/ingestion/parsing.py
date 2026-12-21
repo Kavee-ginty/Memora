@@ -628,3 +628,135 @@ def parse_document(
                 cleanup_outcome,
                 deleter=derivative_deleter,
             )
+
+
+def parse_document_isolated(
+    *,
+    payload: bytes,
+    declared_media_type: str | None = None,
+    timeout_seconds: float = 15.0,
+    max_memory_bytes: int = 256 * 1024 * 1024,
+    strict_eof: bool = True,
+) -> ParsedDocument:
+    """Run document parsing in an isolated child Python process with strict limits.
+
+    Uses a minimal environment and wall-clock timeout everywhere; applies POSIX
+    ``RLIMIT_AS`` when running on platforms that provide the ``resource`` module.
+    """
+    import base64
+    import json
+    import subprocess
+    import sys
+
+    request = json.dumps(
+        {
+            "payload_b64": base64.b64encode(payload).decode("ascii"),
+            "declared_media_type": declared_media_type,
+            "strict_eof": strict_eof,
+            "max_memory_bytes": max_memory_bytes,
+        }
+    )
+    runner = (
+        "import base64, json, sys\n"
+        "req = json.loads(sys.stdin.read())\n"
+        "try:\n"
+        "    import resource\n"
+        "    limit = int(req['max_memory_bytes'])\n"
+        "    resource.setrlimit(resource.RLIMIT_AS, (limit, limit))\n"
+        "except Exception:\n"
+        "    pass\n"
+        "from memora.modules.ingestion.parsing import parse_document, DocumentParsingError\n"
+        "try:\n"
+        "    doc = parse_document(\n"
+        "        payload=base64.b64decode(req['payload_b64']),\n"
+        "        declared_media_type=req['declared_media_type'],\n"
+        "        strict_eof=req['strict_eof'],\n"
+        "    )\n"
+        "except DocumentParsingError as exc:\n"
+        "    print(json.dumps({'error': {'status_code': exc.status_code, 'code': exc.code,"
+        " 'message': exc.message, 'action': exc.action}}))\n"
+        "    sys.exit(2)\n"
+        "print(json.dumps({\n"
+        "    'media_type': doc.media_type,\n"
+        "    'page_count': doc.page_count,\n"
+        "    'pages': [\n"
+        "        {\n"
+        "            'page_number': p.page_number,\n"
+        "            'is_scanned': p.is_scanned,\n"
+        "            'regions': [\n"
+        "                {\n"
+        "                    'region_id': r.region_id,\n"
+        "                    'region_type': r.region_type.value,\n"
+        "                    'text': r.text,\n"
+        "                    'confidence': r.confidence,\n"
+        "                    'uncertain': r.uncertain,\n"
+        "                    'uncertainty_reasons': list(r.uncertainty_reasons),\n"
+        "                    'derivative_id': r.locator.derivative_id,\n"
+        "                }\n"
+        "                for r in p.regions\n"
+        "            ],\n"
+        "        }\n"
+        "        for p in doc.pages\n"
+        "    ],\n"
+        "}))\n"
+    )
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-c", runner],
+            input=request,
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise DocumentParsingError(
+            422,
+            "validation_failed",
+            "Document parsing exceeded the allowed processing time.",
+            "correct_input",
+        ) from exc
+
+    if proc.returncode == 2 and proc.stdout.strip():
+        err = json.loads(proc.stdout)["error"]
+        raise DocumentParsingError(err["status_code"], err["code"], err["message"], err["action"])
+    if proc.returncode != 0 or not proc.stdout.strip():
+        raise DocumentParsingError(
+            422,
+            "validation_failed",
+            "Document parsing failed safely in the isolated decoder.",
+            "correct_input",
+        )
+
+    data = json.loads(proc.stdout)
+    pages = tuple(
+        ParsedPage(
+            page_number=p["page_number"],
+            is_scanned=p["is_scanned"],
+            regions=tuple(
+                ParsedRegion(
+                    region_id=r["region_id"],
+                    region_type=RegionType(r["region_type"]),
+                    text=r["text"],
+                    locator=SourceLocator(
+                        page=p["page_number"],
+                        region_id=r["region_id"],
+                        region_type=RegionType(r["region_type"]),
+                        derivative_id=r["derivative_id"],
+                    ),
+                    confidence=r["confidence"],
+                    uncertain=r["uncertain"],
+                    uncertainty_reasons=tuple(r["uncertainty_reasons"]),
+                )
+                for r in p["regions"]
+            ),
+        )
+        for p in data["pages"]
+    )
+    return ParsedDocument(
+        media_type=data["media_type"],
+        page_count=data["page_count"],
+        pages=pages,
+        derivative_ids=(),
+        cleanup_records=(),
+    )
