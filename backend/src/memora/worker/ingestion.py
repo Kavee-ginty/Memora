@@ -97,6 +97,40 @@ class IngestionWorker:
         except Exception:
             return False
 
+    def _enqueue_derivative_cleanup(
+        self,
+        derivative_ids: list[str],
+        *,
+        owner_user_id: UUID | None,
+        resource_id: Any,
+    ) -> None:
+        """Persist failed derivative deletions to background_jobs so retries survive restarts."""
+        if not derivative_ids or self.engine is None:
+            return
+        with self.engine.begin() as connection:
+            self._scope(connection, owner_user_id)
+            for did in derivative_ids:
+                connection.execute(
+                    text("""
+                        INSERT INTO background_jobs (
+                            id, job_type, owner_user_id, resource_type, resource_id,
+                            status, payload, attempt_count, max_attempts, available_at
+                        )
+                        VALUES (
+                            :id, :job_type, :owner_user_id, 'derivative', :resource_id,
+                            'retry_wait', CAST(:payload AS jsonb), 0, 5,
+                            now() + interval '30 seconds'
+                        )
+                        """),
+                    {
+                        "id": uuid4(),
+                        "job_type": JOB_DELETE_UPLOAD,
+                        "owner_user_id": owner_user_id,
+                        "resource_id": resource_id,
+                        "payload": json.dumps({"kind": "derivative_cleanup", "derivative_id": did}),
+                    },
+                )
+
     def retry_pending_derivatives(self) -> tuple[str, ...]:
         """Retry deletion for any temporary derivatives whose previous cleanup failed."""
         if not self._pending_derivatives:
@@ -387,9 +421,18 @@ class IngestionWorker:
                     derivative_deleter=self._delete_derivative,
                     strict_eof=self.settings.environment in {"staging", "production"},
                 )
-                for rec in parsed.cleanup_records:
-                    if not rec.deleted and rec.derivative_id not in self._pending_derivatives:
-                        self._pending_derivatives.append(rec.derivative_id)
+                failed_dids = [
+                    rec.derivative_id for rec in parsed.cleanup_records if not rec.deleted
+                ]
+                for did in failed_dids:
+                    if did not in self._pending_derivatives:
+                        self._pending_derivatives.append(did)
+                if failed_dids:
+                    self._enqueue_derivative_cleanup(
+                        failed_dids,
+                        owner_user_id=update.get("owner_user_id"),
+                        resource_id=update["id"],
+                    )
                 parsed_text = "\n\n".join(p.text for p in parsed.pages if p.text).strip()
                 if parsed_text:
                     parsed_by_key[upload["object_key"]] = parsed_text
