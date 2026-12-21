@@ -86,12 +86,16 @@ class _InMemoryVectorStore:
         return self.rows.pop((target, entity_id, model_key), None) is not None
 
 
+_APPROVED_HOSTS = frozenset({"embed.internal.memora.local"})
+
+
 def test_private_client_sends_zero_retention_headers_and_bounds_fragment() -> None:
     transport = _StubTransport()
     client = PrivateNemotronEmbeddingClient(
         endpoint_url="https://embed.internal.memora.local/v1/embeddings",
         api_token="synthetic-token",
         transport=transport,
+        allowed_hosts=_APPROVED_HOSTS,
     )
     long_text = "x" * (MAX_PRIVATE_FRAGMENT_CHARS + 500)
     vec = client.embed(long_text)
@@ -138,6 +142,7 @@ def test_denied_access_raises_permission_error() -> None:
             endpoint_url="https://embed.internal.memora.local/v1/embeddings",
             api_token="bad-token",
             transport=transport,
+            allowed_hosts=_APPROVED_HOSTS,
         )
         with pytest.raises(EmbeddingAccessError):
             client.embed("Newton's second law")
@@ -162,6 +167,7 @@ def test_idempotent_indexing_skips_unchanged_and_excludes_stale() -> None:
         endpoint_url="https://embed.internal.memora.local/v1/embeddings",
         api_token="synthetic-token",
         transport=transport,
+        allowed_hosts=_APPROVED_HOSTS,
     )
     store = _InMemoryVectorStore()
 
@@ -171,9 +177,17 @@ def test_idempotent_indexing_skips_unchanged_and_excludes_stale() -> None:
     q_unapproved = uuid4()
 
     items = [
-        IndexItem(EmbeddingTarget.CONCEPT, c_id, "Force equals mass times acceleration"),
-        IndexItem(EmbeddingTarget.CLAIM, cl_id, "SI unit of force is the newton"),
-        IndexItem(EmbeddingTarget.QUESTION, q_stale, "Old question version", is_stale=True),
+        IndexItem(
+            EmbeddingTarget.CONCEPT, c_id, "Force equals mass times acceleration", is_approved=True
+        ),
+        IndexItem(EmbeddingTarget.CLAIM, cl_id, "SI unit of force is the newton", is_approved=True),
+        IndexItem(
+            EmbeddingTarget.QUESTION,
+            q_stale,
+            "Old question version",
+            is_approved=True,
+            is_stale=True,
+        ),
         IndexItem(EmbeddingTarget.QUESTION, q_unapproved, "Draft question", is_approved=False),
     ]
 
@@ -191,8 +205,13 @@ def test_idempotent_indexing_skips_unchanged_and_excludes_stale() -> None:
 
     # Changed content triggers reindex for only the changed item.
     updated = [
-        IndexItem(EmbeddingTarget.CONCEPT, c_id, "Net force equals rate of change of momentum"),
-        IndexItem(EmbeddingTarget.CLAIM, cl_id, "SI unit of force is the newton"),
+        IndexItem(
+            EmbeddingTarget.CONCEPT,
+            c_id,
+            "Net force equals rate of change of momentum",
+            is_approved=True,
+        ),
+        IndexItem(EmbeddingTarget.CLAIM, cl_id, "SI unit of force is the newton", is_approved=True),
     ]
     r3 = index_items(updated, client=client, store=store)
     assert r3.indexed == 1
@@ -220,13 +239,31 @@ def test_enforces_https_allowlist_and_model_identity() -> None:
             allowed_hosts=frozenset({"embed.internal.memora.local"}),
         )
 
+    # Omitting allowed_hosts fails closed.
+    with pytest.raises(EmbeddingConfigError):
+        PrivateNemotronEmbeddingClient(
+            endpoint_url="https://embed.internal.memora.local/v1/embeddings",
+            api_token="synthetic-token",
+            transport=transport,
+        )
+
+    # Missing model field in response fails closed.
+    missing_model_client = PrivateNemotronEmbeddingClient(
+        endpoint_url="https://embed.internal.memora.local/v1/embeddings",
+        api_token="synthetic-token",
+        transport=_StubTransport(model=None),
+        allowed_hosts=_APPROVED_HOSTS,
+    )
+    with pytest.raises(EmbeddingModelMismatchError):
+        missing_model_client.embed("Momentum conservation")
+
     # Mismatched returned model identity is rejected.
     mismatch_transport = _StubTransport(model="some-other-model")
     client = PrivateNemotronEmbeddingClient(
         endpoint_url="https://embed.internal.memora.local/v1/embeddings",
         api_token="synthetic-token",
         transport=mismatch_transport,
-        allowed_hosts=frozenset({"embed.internal.memora.local"}),
+        allowed_hosts=_APPROVED_HOSTS,
     )
     with pytest.raises(EmbeddingModelMismatchError):
         client.embed("Momentum conservation")
@@ -238,46 +275,64 @@ def test_stale_transition_revokes_existing_vector_even_during_outage() -> None:
         endpoint_url="https://embed.internal.memora.local/v1/embeddings",
         api_token="synthetic-token",
         transport=ok_transport,
+        allowed_hosts=_APPROVED_HOSTS,
     )
     store = _InMemoryVectorStore()
-    c_id = uuid4()
+    new_a = uuid4()
+    stale_b = uuid4()
 
-    # Initially approved and indexed.
+    # Initially B is approved and indexed.
     r1 = index_items(
-        [IndexItem(EmbeddingTarget.CONCEPT, c_id, "Work done equals force times displacement")],
+        [
+            IndexItem(
+                EmbeddingTarget.CONCEPT,
+                stale_b,
+                "Work done equals force times displacement",
+                is_approved=True,
+            )
+        ],
         client=client,
         store=store,
     )
     assert r1.indexed == 1
     assert (
         store.get_content_hash(
-            target=EmbeddingTarget.CONCEPT, entity_id=c_id, model_key=DEFAULT_MODEL_KEY
+            target=EmbeddingTarget.CONCEPT, entity_id=stale_b, model_key=DEFAULT_MODEL_KEY
         )
         is not None
     )
 
-    # Becomes stale while provider is down (503): vector must still be deleted.
+    # Mixed batch [new A, stale B] while provider is down (503):
+    # B must still be revoked even though embedding A raises.
     outage_client = PrivateNemotronEmbeddingClient(
         endpoint_url="https://embed.internal.memora.local/v1/embeddings",
         api_token="synthetic-token",
         transport=_StubTransport(status=503),
+        allowed_hosts=_APPROVED_HOSTS,
     )
-    r2 = index_items(
-        [
-            IndexItem(
-                EmbeddingTarget.CONCEPT,
-                c_id,
-                "Work done equals force times displacement",
-                is_stale=True,
-            )
-        ],
-        client=outage_client,
-        store=store,
-    )
-    assert r2.excluded_stale_or_unapproved == 1
+    with pytest.raises(EmbeddingValidationError):
+        index_items(
+            [
+                IndexItem(
+                    EmbeddingTarget.CONCEPT,
+                    new_a,
+                    "Kinetic energy equals half m v squared",
+                    is_approved=True,
+                ),
+                IndexItem(
+                    EmbeddingTarget.CONCEPT,
+                    stale_b,
+                    "Work done equals force times displacement",
+                    is_approved=True,
+                    is_stale=True,
+                ),
+            ],
+            client=outage_client,
+            store=store,
+        )
     assert (
         store.get_content_hash(
-            target=EmbeddingTarget.CONCEPT, entity_id=c_id, model_key=DEFAULT_MODEL_KEY
+            target=EmbeddingTarget.CONCEPT, entity_id=stale_b, model_key=DEFAULT_MODEL_KEY
         )
         is None
     )
