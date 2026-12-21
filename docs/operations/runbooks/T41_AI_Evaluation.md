@@ -119,6 +119,15 @@ retention before use and refreshes the check at most 60 seconds after a successf
 verification when runs are pending. The provider enforces the configured TTL.
 Leave ambient LangChain and LangSmith instrumentation disabled.
 
+For a reviewed LangSmith agent using the 14-day Cloud base tier, add
+`agent_id` to `MEMORA_LANGSMITH_TRACE` and set `retention_days` to 14. Use the
+UUID of the tracing project resolved for that agent's exact runtime environment
+as `project_id`. The exporter resolves the agent and checks that its project
+matches the configured workspace and UUID and still uses the short-lived tier.
+Keep sharing and retention-extending features disabled.
+[LangSmith address resolution](https://reference.langchain.com/go/langsmith/SessionService/Resolve).
+[LangSmith Cloud trace retention](https://docs.langchain.com/langsmith/fleet/essentials#traces).
+
 Exporter failures pause delivery for 60 seconds, with safe warnings. A full queue
 drops traces so feedback and ingestion can continue. Verify with synthetic input
 that runs contain only approved operational fields and the workspace does not make

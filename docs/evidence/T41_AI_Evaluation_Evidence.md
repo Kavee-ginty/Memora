@@ -3,7 +3,8 @@
 The T41 [Definition of Done](../project-management/Memora_Development_Task_Table.md#54-ai-pipeline)
 requires a versioned dataset, approved thresholds, baseline reports, a failing
 promotion check, and trace redaction and access checks. The local checks below
-use synthetic data. The live provider and LangSmith checks remain pending.
+use synthetic data. The simulated mission verified trace privacy in LangSmith.
+The live provider dispatch remains pending.
 
 ## Offline baseline
 
@@ -58,17 +59,61 @@ awarded 1/2, matched the interaction claim, and recorded direction as missing.
 
 ## Checks and remaining evidence
 
+The offline report reproduced 25 passes across 28 cases, including one
+deliberately critical failure. Ruff formatting and lint passed for the changed
+Python files. The offline backend suite reported 775 passed and 218 skipped.
+The suite ran without `MEMORA_TEST_DATABASE_URL` and excluded the migrations
+suite to preserve the prepared live trial environment. The previous run of the
+ingestion worker and mission integration tests on the designated test database
+reported 39 passed.
+
+```powershell
+python -m ruff format --check backend/src/memora/core/ai_tracing.py backend/src/memora/core/config.py backend/tests/test_t41_ai_evaluation.py
+python -m ruff check backend/src/memora/core/ai_tracing.py backend/src/memora/core/config.py backend/tests/test_t41_ai_evaluation.py
+$env:PYTHONPATH = 'backend/src'
+python -m memora.ai_evaluation report content/evaluations/offline-baseline-v1.json
+Remove-Item Env:MEMORA_TEST_DATABASE_URL -ErrorAction SilentlyContinue
+python -m pytest -c backend/pyproject.toml -o 'addopts=' -q --tb=no backend/tests --ignore=backend/tests/test_migrations.py
+```
+
 | DoD evidence | Local evidence | Remaining evidence |
 | --- | --- | --- |
 | Versioned dataset manifest | 28 synthetic Physics cases with source references and rubrics | Complete for Physics v1 |
 | Approved thresholds | Draft quality, latency and cost limits checked by the gate | Record the approval against the measured baseline |
 | Baseline reports | Reproducible 28-case rehearsal and a Memora carts mission using a simulated provider reply | Capture real non-production runs, including latency and cost |
 | Failing promotion test | Rehearsal evidence, missing observations, absent approval and regressions all block promotion | Run the gate against the reviewed measured release record |
-| Trace redaction and access checks | Metadata-only payload, foreign workspace, retention mismatch, unauthorized and forbidden responses covered offline | Verify the approved live project, separate workspace access and actual retention |
+| Trace redaction and access checks | Automated checks cover metadata-only export, workspace and retention mismatches, and unauthorized and forbidden responses. The simulated mission verified redaction, anonymous access denial, and the 14-day base tier in the approved LangSmith project. | Verify the redacted trace for the single live grading dispatch |
 
-The workstation has a designated local test database. It does not have an
-approved live OpenRouter grading or extraction route configured, or a LangSmith
-workspace and credential configured. When available, rerun the carts mission
-with the live test route first. For a complete measured release record, T42
-applies the gate to the four integrated workflows after the dependent graph work.
-Keep the threshold approval and trace access evidence with the release record.
+## Issue 89 simulated preflight
+
+The designated loopback database passed the privacy readiness check after the
+repository reconciler cleared three verified synthetic privacy fixtures.
+[Issue 89](https://github.com/Kavee-ginty/Memora/issues/89) approves one live
+synthetic carts dispatch and 14-day LangSmith base retention.
+
+Run alias `t41-langsmith-simulation-431080ba56` exercised the mission backend
+with a simulated provider reply. The semantic result was validated, scored 1/2
+and recorded direction as the missing claim. The redacted grading and validation
+traces were read back from the approved local agent, which resolved to the
+workspace's short-lived tracing project. Stored inputs, outputs, attachments
+and public share URLs were empty. An unauthenticated lookup returned HTTP 401
+for each trace.
+
+The [live preflight update](https://github.com/Kavee-ginty/Memora/issues/89#issuecomment-7925448457)
+records HTTP 200 readiness, an active `synthetic-eval-v1` grant for the
+designated tester, Groq route eligibility, and the configured key's effective
+zero data retention and disabled training. The dashboard confirmation for the
+key's guardrail assignment and disabled prompt and response logging and data
+sharing is pending. Zero live dispatches have been used.
+
+Before the live dispatch, recheck the grant through the authenticated Memora
+consent API and use a fresh mission attempt and operation ID. Record the
+validated score, missing rubric claim, actual route, versions, usage, latency,
+cost, deterministic replay result, and trace privacy. Record unavailable fields
+as such. If the dispatch fails or falls back to local grading, record the
+outcome and stop. Disable live grading after the attempt and post the redacted
+result on Issue 89.
+
+For the measured release record, T42 applies the gate to the integrated
+workflows after the dependent graph work. Keep threshold approval and trace
+verification with that release record.
