@@ -282,6 +282,28 @@ def test_gate_fails_for_missing_evidence_and_regressions(release_evidence):
     )
 
 
+@pytest.mark.parametrize("extra_cost, blocked", [(500, False), (501, True)])
+def test_gate_compares_exact_cost_before_rounding(release_evidence, extra_cost, blocked):
+    dataset, policy, run = release_evidence
+
+    # Five explanation cases. A baseline total of 5001 allows 5501 but rejects 5502.
+    def with_extra_cost(extra):
+        observations = run.observations.copy()
+        observations["explain-energy"] = observations["explain-energy"].model_copy(
+            update={"cost_microusd": 1001 + extra}
+        )
+        return run.model_copy(update={"observations": observations})
+
+    baseline = with_extra_cost(0)
+    candidate = with_extra_cost(extra_cost)
+    policy = policy.model_copy(update={"baseline_digest": digest(baseline)})
+    target = Release(
+        approval_ref="test-approval", routes=candidate.routes, candidate_digest=digest(candidate)
+    )
+    failures = promotion_failures(dataset, policy, baseline, candidate, target)
+    assert ("explanations: mean_cost_microusd regressed more than 10%" in failures) is blocked
+
+
 def test_manual_marking_is_reproducible_and_partial_credit_is_visible(capsys, release_evidence):
     dataset, _, _ = release_evidence
     source = CATALOG / "rehearsal-v1.json"

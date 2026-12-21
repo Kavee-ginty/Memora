@@ -143,6 +143,7 @@ def report(dataset: Dataset, run: Run) -> dict:
             "quality_percent": passed * 100 / count,
             "critical_errors": sum(results[case_id]["critical_error"] for case_id in area_ids),
             "p95_ms": times[(95 * count + 99) // 100 - 1] if len(times) == count else None,
+            "total_cost_microusd": sum(costs) if len(costs) == count else None,
             "mean_cost_microusd": (
                 (sum(costs) + count - 1) // count if len(costs) == count else None
             ),
@@ -237,8 +238,9 @@ def promotion_failures(
 
         if current["passed"] < previous["passed"]:
             failures.append(f"{area}: quality regression")
-        for metric in ("p95_ms", "mean_cost_microusd"):
-            old_value, new_value = previous[metric], current[metric]
+        # Both runs cover the same cases, so totals compare the exact means.
+        for metric, field in (("p95_ms", "p95_ms"), ("mean_cost_microusd", "total_cost_microusd")):
+            old_value, new_value = previous[field], current[field]
             if old_value is not None and new_value is not None and new_value * 10 > old_value * 11:
                 failures.append(f"{area}: {metric} regressed more than 10%")
     return failures
