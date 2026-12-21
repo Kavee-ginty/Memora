@@ -31,3 +31,11 @@ Run lint and formatting checks:
 ## 4. Known Scope Boundaries / Follow-up
 - Private-service live smoke test and PostgreSQL integration tests require the designated non-production private embedding endpoint and PostgreSQL/pgvector instance.
 - All automated checks in this branch use synthetic fixtures only; no learning text, answers, or credentials are logged or stored.
+
+## 5. Re-review Fixes (PR #88)
+- **Two-pass independent revocation**: `index_items()` now deletes all stale/unapproved vectors in a first pass *before* calling `client.embed(...)` for any new/changed items. Mixed batches like `[new A, stale B]` during a 503 outage still revoke `B`.
+- **Fail-closed defaults**:
+  - `IndexItem.is_approved` now defaults to `False`.
+  - `PrivateNemotronEmbeddingClient` now rejects missing/empty `allowed_hosts` (`EmbeddingConfigError`).
+  - `PrivateNemotronEmbeddingClient.embed()` now rejects responses missing the `model` field (`EmbeddingModelMismatchError`).
+- **Tests updated/added**: Negative tests for omitted `allowed_hosts`, missing `model` field, and mixed-batch `[new A, stale B]` revocation during 503 outage. All 7 tests pass (`pytest backend/tests/test_private_embeddings.py -v`).
