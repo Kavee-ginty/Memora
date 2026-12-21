@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -39,7 +40,10 @@ from memora.modules.ingestion.extraction import (
     build_extraction_provider,
 )
 from memora.modules.ingestion.parsing import (
+    CleanupOutcome,
+    DerivativeTracker,
     DocumentParsingError,
+    OcrProvider,
     ScannerUnavailableError,
     parse_document,
 )
@@ -68,6 +72,9 @@ class IngestionWorker:
         storage: ObjectStorage | None = None,
         protector: ManualTextProtector | None = None,
         worker_id: str | None = None,
+        scanner: Callable[[bytes, str], None] | None = None,
+        ocr_provider: OcrProvider | None = None,
+        derivative_deleter: Callable[[str], bool] | None = None,
     ) -> None:
         self.engine = engine
         self.settings = settings
@@ -75,7 +82,29 @@ class IngestionWorker:
         self.storage = storage or build_object_storage(settings)
         self.protector = protector
         self.worker_id = worker_id or f"ingestion-{uuid4()}"
+        self.scanner = scanner
+        self.ocr_provider = ocr_provider
+        self.derivative_deleter = derivative_deleter
+        self._pending_derivatives: list[str] = []
         self._last_reconcile = 0.0
+
+    def _delete_derivative(self, derivative_id: str) -> bool:
+        if self.derivative_deleter is not None:
+            return bool(self.derivative_deleter(derivative_id))
+        try:
+            self.storage.delete_object(derivative_id)
+            return True
+        except Exception:
+            return False
+
+    def retry_pending_derivatives(self) -> tuple[str, ...]:
+        """Retry deletion for any temporary derivatives whose previous cleanup failed."""
+        if not self._pending_derivatives:
+            return ()
+        tracker = DerivativeTracker(_derivatives=list(self._pending_derivatives))
+        tracker.reconcile(CleanupOutcome.FAILURE, deleter=self._delete_derivative)
+        self._pending_derivatives = list(tracker.derivative_ids)
+        return tuple(self._pending_derivatives)
 
     def run_once(self) -> bool:
         now = time.monotonic()
@@ -344,12 +373,21 @@ class IngestionWorker:
                     maximum=self.settings.upload_max_bytes,
                     expected_sha256=upload["content_sha256"] or "",
                 )
-                parse_document(
+                parsed = parse_document(
                     payload=file_bytes,
                     declared_media_type=upload["declared_media_type"],
-                    require_scanner=False,
+                    scanner=self.scanner,
+                    require_scanner=self.settings.environment in {"staging", "production"},
+                    ocr_provider=self.ocr_provider,
+                    derivative_deleter=self._delete_derivative,
                     strict_eof=self.settings.environment in {"staging", "production"},
                 )
+                for rec in parsed.cleanup_records:
+                    if not rec.deleted and rec.derivative_id not in self._pending_derivatives:
+                        self._pending_derivatives.append(rec.derivative_id)
+                parsed_text = "\n\n".join(p.text for p in parsed.pages if p.text).strip()
+                if parsed_text:
+                    manual_text = f"{manual_text}\n\n{parsed_text}" if manual_text else parsed_text
             except StorageUnavailable:
                 return [], "source_unavailable"
             except (DocumentParsingError, ScannerUnavailableError) as exc:
