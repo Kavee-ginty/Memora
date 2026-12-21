@@ -26,7 +26,7 @@ class IndexItem:
     target: EmbeddingTarget
     entity_id: UUID
     text: str
-    is_approved: bool = True
+    is_approved: bool = False
     is_stale: bool = False
 
 
@@ -86,18 +86,22 @@ def index_items(
     skipped_unchanged = 0
     excluded = 0
 
+    # Pass 1: process all revocations independently before any provider calls
+    # so stale/unapproved rows are always removed even during a provider outage.
+    pending_items: list[IndexItem] = []
     for item in items:
         if not item.is_approved or item.is_stale:
-            # Actively revoke previously indexed vectors even if the embedding
-            # provider is currently unreachable.
             store.delete_vector(
                 target=item.target,
                 entity_id=item.entity_id,
                 model_key=client.model_key,
             )
             excluded += 1
-            continue
+        else:
+            pending_items.append(item)
 
+    # Pass 2: embed and upsert approved, current items.
+    for item in pending_items:
         bounded = bound_fragment(item.text)
         digest = content_hash(bounded)
         existing_hash = store.get_content_hash(
