@@ -135,7 +135,11 @@ class PrivateNemotronEmbeddingClient:
         host = parsed.hostname.lower()
         if host in _DISALLOWED_PUBLIC_HOSTS:
             raise EmbeddingConfigError("Public embedding endpoints are disabled for Memora.")
-        if allowed_hosts is not None and host not in {h.lower() for h in allowed_hosts}:
+        if not allowed_hosts:
+            raise EmbeddingConfigError(
+                "An approved private origin allowlist is required for Memora."
+            )
+        if host not in {h.lower() for h in allowed_hosts}:
             raise EmbeddingConfigError("Embedding endpoint host is not in the approved allowlist.")
 
         self._endpoint_url = endpoint_url.rstrip("/")
@@ -175,7 +179,7 @@ class PrivateNemotronEmbeddingClient:
             )
 
         returned_model = payload.get("model")
-        if returned_model is not None and returned_model != self.model_key:
+        if returned_model != self.model_key:
             raise EmbeddingModelMismatchError(
                 f"Expected model {self.model_key!r}, received {returned_model!r}."
             )
