@@ -248,6 +248,113 @@ def test_derivative_tracker_reconciles_failure_and_expiry() -> None:
     assert len(records) == 2
     assert all(r.outcome == CleanupOutcome.FAILURE and r.deleted for r in records)
 
+
+@pytest.mark.parametrize("page_count", [20, 30])
+def test_scanned_pdf_boundary_stays_within_derivative_cap(page_count: int) -> None:
+    pdf = _make_pdf([""] * page_count)
+    ocr = _StubOcrProvider(OcrResult(text="scanned page text", confidence=0.7))
+    deleted: list[str] = []
+
+    doc = parse_document(
+        payload=pdf,
+        declared_media_type="application/pdf",
+        scanner=lambda _payload, _media_type: None,
+        require_scanner=True,
+        ocr_provider=ocr,
+        derivative_deleter=lambda did: deleted.append(did) or True,
+    )
+
+    assert doc.page_count == page_count
+    assert len(ocr.calls) == page_count
+    assert len(deleted) == 1
+    assert all(r.outcome == CleanupOutcome.SUCCESS and r.deleted for r in doc.cleanup_records)
+
+
+def test_worker_enforces_scanner_forwards_parsed_text_and_retries_cleanup() -> None:
+    import hashlib
+    from types import SimpleNamespace
+
+    pytest.importorskip("langchain_core")
+    from memora.worker.ingestion import IngestionWorker
+
+    pdf = _make_pdf(["Kinematics defines acceleration a = dv/dt."])
+    sha = hashlib.sha256(pdf).hexdigest()
+    ocr = _StubOcrProvider(OcrResult(text="unused", confidence=0.9))
+    extracted_texts: list[str | None] = []
+
+    class _FakeStorage:
+        def head_object(self, _key: str) -> SimpleNamespace:
+            return SimpleNamespace(
+                object_key=_key, byte_size=len(pdf), content_type="application/pdf"
+            )
+
+        def get_object(self, _key: str) -> bytes:
+            return pdf
+
+        def delete_object(self, _key: str) -> None:
+            pass
+
+    class _FakeExtractor:
+        supports_files = True
+
+        def extract(self, *, manual_text, file_bytes, media_type, declared_name, aliases):
+            extracted_texts.append(manual_text)
+            return []
+
+    settings = SimpleNamespace(environment="production", upload_max_bytes=10_000_000)
+    context = {
+        "update": {"id": "upd-1", "manual_text_ciphertext": None},
+        "uploads": [
+            {
+                "object_key": "obj-1",
+                "declared_name": "notes.pdf",
+                "declared_media_type": "application/pdf",
+                "content_sha256": sha,
+            }
+        ],
+        "aliases": [],
+    }
+
+    # Missing scanner in production fails closed before OCR or model extraction.
+    worker_no_scanner = IngestionWorker(
+        engine=None,  # type: ignore[arg-type]
+        settings=settings,  # type: ignore[arg-type]
+        extractor=_FakeExtractor(),  # type: ignore[arg-type]
+        storage=_FakeStorage(),  # type: ignore[arg-type]
+        ocr_provider=ocr,
+    )
+    candidates, failure = worker_no_scanner._extract_candidates(context)
+    assert candidates == []
+    assert failure == "source_unavailable"
+    assert ocr.calls == []
+    assert extracted_texts == []
+
+    # With scanner and failing deleter, parsed text is forwarded and failed ID is retained.
+    should_delete = {"ok": False}
+
+    def _deleter(_did: str) -> bool:
+        return should_delete["ok"]
+
+    worker = IngestionWorker(
+        engine=None,  # type: ignore[arg-type]
+        settings=settings,  # type: ignore[arg-type]
+        extractor=_FakeExtractor(),  # type: ignore[arg-type]
+        storage=_FakeStorage(),  # type: ignore[arg-type]
+        scanner=lambda _payload, _media_type: None,
+        ocr_provider=ocr,
+        derivative_deleter=_deleter,
+    )
+    candidates, failure = worker._extract_candidates(context)
+    assert failure is None
+    assert len(extracted_texts) == 1
+    assert extracted_texts[0] is not None
+    assert "acceleration" in extracted_texts[0]
+    assert len(worker._pending_derivatives) == 1
+
+    # Retrying cleanup after deleter recovers clears the pending ID.
+    should_delete["ok"] = True
+    assert worker.retry_pending_derivatives() == ()
+
     with pytest.raises(DocumentParsingError) as exc_info:
         parse_document(payload=_make_pdf(["hello"]), expired=True)
     assert exc_info.value.status_code == 410
