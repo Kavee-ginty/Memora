@@ -425,6 +425,27 @@ def test_worker_keeps_parsed_text_isolated_per_upload() -> None:
     assert first_text is not None and "momentum" in first_text and "entropy" not in first_text
     assert second_text is not None and "entropy" in second_text and "momentum" not in second_text
 
+
+def test_parse_document_isolated_runs_in_subprocess() -> None:
+    from memora.modules.ingestion.parsing import parse_document_isolated
+
+    pdf = _make_pdf(["Thermodynamics defines entropy S = k ln W."])
+    doc = parse_document_isolated(
+        payload=pdf,
+        declared_media_type="application/pdf",
+        timeout_seconds=10.0,
+    )
+    assert doc.page_count == 1
+    assert "entropy" in doc.pages[0].text
+
+    bad = _make_pdf(["bad"], truncated=True)
+    with pytest.raises(DocumentParsingError):
+        parse_document_isolated(
+            payload=bad,
+            declared_media_type="application/pdf",
+            timeout_seconds=10.0,
+        )
+
     with pytest.raises(DocumentParsingError) as exc_info:
         parse_document(payload=_make_pdf(["hello"]), expired=True)
     assert exc_info.value.status_code == 410
