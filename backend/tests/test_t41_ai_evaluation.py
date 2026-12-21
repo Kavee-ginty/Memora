@@ -260,6 +260,30 @@ def test_agent_trace_requires_an_exact_environment_and_base_retention(mismatch, 
         assert requests[-1] == ("POST", "/api/v1/runs")
 
 
+@pytest.mark.parametrize("timeout", [False, True])
+def test_grading_disables_ambient_tracing_and_restores_caller_context(timeout):
+    from memora.core.resilience import DailyTokenBudget
+    from memora.modules.questions.models import ShortAnswerText
+    from memora.modules.questions.semantic import SemanticGrader
+    from test_questions_grading import short_answer_snapshot
+    from test_t39_semantic import CONFIG, DIRECTION, finding, reply
+
+    observed = []
+
+    def post(url, payload, key, request_timeout):
+        observed.append(get_tracing_context()["enabled"])
+        if timeout:
+            raise TimeoutError("synthetic provider timeout")
+        return reply(finding("direction", DIRECTION), finding("magnitude"))
+
+    grader = SemanticGrader(Settings(**CONFIG), None, post_json=post)
+    grader.gateway.budget = DailyTokenBudget()
+    with tracing_context(enabled=True):
+        grader.grade(short_answer_snapshot(), ShortAnswerText(type="short_answer", text=DIRECTION))
+        assert get_tracing_context()["enabled"] is True
+    assert observed == [False]
+
+
 def test_ambient_tracing_is_disabled_inside_ingestion():
     def extract():
         assert get_tracing_context()["enabled"] is False
