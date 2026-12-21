@@ -367,6 +367,7 @@ class IngestionWorker:
                 file_bytes = self.storage.get_object(upload["object_key"])
                 validate_upload_bytes(
                     require_screening=self.settings.environment in {"staging", "production"},
+                    scanner=self.scanner,
                     payload=file_bytes,
                     declared_name=upload["declared_name"],
                     declared_media_type=upload["declared_media_type"],
