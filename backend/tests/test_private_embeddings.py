@@ -336,3 +336,39 @@ def test_stale_transition_revokes_existing_vector_even_during_outage() -> None:
         )
         is None
     )
+
+
+@pytest.mark.parametrize("stale_first", [False, True])
+def test_conflicting_entries_for_same_id_stay_revoked_in_both_orders(stale_first: bool) -> None:
+    transport = _StubTransport()
+    client = PrivateNemotronEmbeddingClient(
+        endpoint_url="https://embed.internal.memora.local/v1/embeddings",
+        api_token="synthetic-token",
+        transport=transport,
+        allowed_hosts=_APPROVED_HOSTS,
+    )
+    store = _InMemoryVectorStore()
+    c_id = uuid4()
+
+    approved = IndexItem(
+        EmbeddingTarget.CONCEPT, c_id, "Force equals mass times acceleration", is_approved=True
+    )
+    stale = IndexItem(
+        EmbeddingTarget.CONCEPT,
+        c_id,
+        "Force equals mass times acceleration",
+        is_approved=True,
+        is_stale=True,
+    )
+    batch = [stale, approved] if stale_first else [approved, stale]
+
+    report = index_items(batch, client=client, store=store)
+    assert report.indexed == 0
+    assert report.excluded_stale_or_unapproved == 2
+    assert transport.calls == []
+    assert (
+        store.get_content_hash(
+            target=EmbeddingTarget.CONCEPT, entity_id=c_id, model_key=DEFAULT_MODEL_KEY
+        )
+        is None
+    )
