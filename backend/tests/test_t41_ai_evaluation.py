@@ -392,6 +392,32 @@ def test_manual_marking_is_reproducible_and_partial_credit_is_visible(capsys, re
     assert first == capsys.readouterr().out
 
 
+def test_pilot_policy_blocks_promotion_of_the_single_live_observation(tmp_path, capsys):
+    source = CATALOG / "measured-carts-v1.json"
+    assert main(["report", str(source)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["mode"] == "measured"
+    assert result["cases"]["grade-force-partial"]["passed"]
+    assert len(result["missing_cases"]) == 27
+    run = Run.model_validate_json(source.read_bytes())
+    release = Release(approval_ref="test-only", routes=run.routes, candidate_digest=digest(run))
+    path = tmp_path / "release.json"
+    path.write_text(release.model_dump_json(), encoding="utf8")
+    args = ["gate", "--baseline", str(source), "--candidate", str(source), "--release", str(path)]
+    assert main(args) == 1
+    assert json.loads(capsys.readouterr().out)["failures"] == ["missing approved baseline"]
+
+    # Even a policy bound to this partial run must fail the coverage check.
+    policy = Policy.model_validate_json((CATALOG / "thresholds-v1.json").read_bytes())
+    bound = policy.model_copy(update={"baseline_digest": digest(run)})
+    policy_path = tmp_path / "test-policy.json"
+    policy_path.write_text(bound.model_dump_json(), encoding="utf8")
+    assert main([*args, "--policy", str(policy_path)]) == 1
+    assert json.loads(capsys.readouterr().out)["failures"] == [
+        "baseline is missing measured evidence for the complete dataset"
+    ]
+
+
 def test_full_rehearsal_scores_all_cases_and_cannot_pass_the_release_gate(release_evidence):
     dataset, policy, baseline = release_evidence
     rehearsal = Run.model_validate_json((CATALOG / "offline-baseline-v1.json").read_bytes())
