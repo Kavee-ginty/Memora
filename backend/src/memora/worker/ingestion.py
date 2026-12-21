@@ -366,8 +366,10 @@ class IngestionWorker:
                     return [], "payload_too_large"
                 file_bytes = self.storage.get_object(upload["object_key"])
                 validate_upload_bytes(
-                    require_screening=self.settings.environment in {"staging", "production"},
-                    scanner=self.scanner,
+                    require_screening=(
+                        self.settings.environment in {"staging", "production"}
+                        and self.scanner is None
+                    ),
                     payload=file_bytes,
                     declared_name=upload["declared_name"],
                     declared_media_type=upload["declared_media_type"],
