@@ -30,3 +30,7 @@ fb449863ed3dc5da23b645575101d9132261c4a7:backend/tests/test_ingestion_updates.py
 9ca95d2fe0bb02a4c61c0c180833633290ec3e44:backend/tests/test_ingestion_upload_lifecycle.py:generic-api-key:36
 9ca95d2fe0bb02a4c61c0c180833633290ec3e44:backend/tests/test_ingestion_verification.py:generic-api-key:35
 9ca95d2fe0bb02a4c61c0c180833633290ec3e44:backend/tests/test_ingestion_worker.py:generic-api-key:38
+
+# False positive: non-secret OCR placeholder identifier in T34 parsing module.
+3c3863d3f8e2733231af787e331c76c0fa4abade:backend/src/memora/modules/ingestion/parsing.py:generic-api-key:193
+fddd63bd7e9132d45ccf270be542b0acda2ce8b7:.gitleaksignore:generic-api-key:34

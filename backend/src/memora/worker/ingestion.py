@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -38,9 +39,17 @@ from memora.modules.ingestion.extraction import (
     NoExtractableContent,
     build_extraction_provider,
 )
+from memora.modules.ingestion.parsing import (
+    CleanupOutcome,
+    DerivativeTracker,
+    DocumentParsingError,
+    OcrProvider,
+    ScannerUnavailableError,
+    parse_document_isolated,
+)
 from memora.modules.ingestion.service import ManualTextProtector
 from memora.modules.ingestion.storage import ObjectStorage, StorageUnavailable, build_object_storage
-from memora.modules.ingestion.validation import validate_upload_bytes
+from memora.modules.ingestion.validation import validate_upload_envelope
 from memora.worker.workflows import Step, run_ingestion
 
 logger = logging.getLogger(__name__)
@@ -63,6 +72,9 @@ class IngestionWorker:
         storage: ObjectStorage | None = None,
         protector: ManualTextProtector | None = None,
         worker_id: str | None = None,
+        scanner: Callable[[bytes, str], None] | None = None,
+        ocr_provider: OcrProvider | None = None,
+        derivative_deleter: Callable[[str], bool] | None = None,
     ) -> None:
         self.engine = engine
         self.settings = settings
@@ -70,13 +82,73 @@ class IngestionWorker:
         self.storage = storage or build_object_storage(settings)
         self.protector = protector
         self.worker_id = worker_id or f"ingestion-{uuid4()}"
+        self.scanner = scanner
+        self.ocr_provider = ocr_provider
+        self.derivative_deleter = derivative_deleter
+        self._pending_derivatives: list[str] = []
         self._last_reconcile = 0.0
+
+    def _delete_derivative(self, derivative_id: str) -> bool:
+        if self.derivative_deleter is not None:
+            return bool(self.derivative_deleter(derivative_id))
+        try:
+            self.storage.delete_object(derivative_id)
+            return True
+        except Exception:
+            return False
+
+    def _enqueue_derivative_cleanup(
+        self,
+        derivative_ids: list[str],
+        *,
+        owner_user_id: UUID | None,
+        resource_id: Any,
+    ) -> None:
+        """Persist failed derivative deletions to background_jobs so retries survive restarts."""
+        if not derivative_ids or self.engine is None:
+            return
+        with self.engine.begin() as connection:
+            self._scope(connection, owner_user_id)
+            for did in derivative_ids:
+                dedupe_key = f"derivative-cleanup:{did}"
+                connection.execute(
+                    text("""
+                        INSERT INTO background_jobs (
+                            id, job_type, dedupe_key, owner_user_id, resource_type, resource_id,
+                            status, payload, attempt_count, max_attempts, available_at
+                        )
+                        VALUES (
+                            :id, :job_type, :dedupe_key, :owner_user_id, 'derivative', :resource_id,
+                            'retry_wait', CAST(:payload AS jsonb), 0, 5,
+                            now() + interval '30 seconds'
+                        )
+                        ON CONFLICT (dedupe_key) DO NOTHING
+                        """),
+                    {
+                        "id": uuid4(),
+                        "job_type": JOB_DELETE_UPLOAD,
+                        "dedupe_key": dedupe_key,
+                        "owner_user_id": owner_user_id,
+                        "resource_id": resource_id,
+                        "payload": json.dumps({"kind": "derivative_cleanup", "derivative_id": did}),
+                    },
+                )
+
+    def retry_pending_derivatives(self) -> tuple[str, ...]:
+        """Retry deletion for any temporary derivatives whose previous cleanup failed."""
+        if not self._pending_derivatives:
+            return ()
+        tracker = DerivativeTracker(_derivatives=list(self._pending_derivatives))
+        tracker.reconcile(CleanupOutcome.FAILURE, deleter=self._delete_derivative)
+        self._pending_derivatives = list(tracker.derivative_ids)
+        return tuple(self._pending_derivatives)
 
     def run_once(self) -> bool:
         now = time.monotonic()
         if now - self._last_reconcile >= RECONCILE_INTERVAL_SECONDS:
             self._last_reconcile = now
             self.reconcile()
+            self.retry_pending_derivatives()
         job = self._claim_job()
         if job is None:
             return False
@@ -323,6 +395,7 @@ class IngestionWorker:
                 logger.exception("manual text could not be decrypted")
                 return [], "extraction_failed"
         sources: list[tuple[dict[str, Any], bytes]] = []
+        parsed_by_key: dict[str, str] = {}
         for upload in context["uploads"]:
             try:
                 observed = self.storage.head_object(upload["object_key"])
@@ -331,21 +404,60 @@ class IngestionWorker:
                 if observed.byte_size > self.settings.upload_max_bytes:
                     return [], "payload_too_large"
                 file_bytes = self.storage.get_object(upload["object_key"])
-                validate_upload_bytes(
-                    require_screening=self.settings.environment in {"staging", "production"},
+                validate_upload_envelope(
                     payload=file_bytes,
                     declared_name=upload["declared_name"],
                     declared_media_type=upload["declared_media_type"],
                     maximum=self.settings.upload_max_bytes,
                     expected_sha256=upload["content_sha256"] or "",
                 )
+                parsed = parse_document_isolated(
+                    payload=file_bytes,
+                    declared_media_type=upload["declared_media_type"],
+                    scanner=self.scanner,
+                    require_scanner=self.settings.environment in {"staging", "production"},
+                    ocr_provider=self.ocr_provider,
+                    derivative_deleter=self.derivative_deleter,
+                    strict_eof=self.settings.environment in {"staging", "production"},
+                )
+                failed_dids = [
+                    rec.derivative_id for rec in parsed.cleanup_records if not rec.deleted
+                ]
+                for did in failed_dids:
+                    if did not in self._pending_derivatives:
+                        self._pending_derivatives.append(did)
+                if failed_dids:
+                    self._enqueue_derivative_cleanup(
+                        failed_dids,
+                        owner_user_id=update.get("owner_user_id"),
+                        resource_id=update["id"],
+                    )
+                page_chunks = []
+                for page in parsed.pages:
+                    for region in page.regions:
+                        locator = region.locator
+                        reasons = ",".join(region.uncertainty_reasons)
+                        page_chunks.append(
+                            f"[page {locator.page} region={locator.region_id} "
+                            f"type={region.region_type.value} "
+                            f"chars={locator.char_start}-{locator.char_end} "
+                            f"ocr={page.is_scanned} uncertain={region.uncertain} "
+                            f"confidence={region.confidence} reasons={reasons}] {region.text}"
+                        )
+                parsed_text = "\n\n".join(page_chunks).strip()
+                if parsed_text:
+                    parsed_by_key[upload["object_key"]] = parsed_text
             except StorageUnavailable:
                 return [], "source_unavailable"
+            except (DocumentParsingError, ScannerUnavailableError) as exc:
+                return [], "source_unavailable" if exc.retryable else exc.code
             except ApiError as exc:
                 return [], "source_unavailable" if exc.retryable else exc.code
             sources.append((upload, file_bytes))
         try:
-            candidates = self._extract_from_sources(context, sources, manual_text)
+            candidates = self._extract_from_sources(
+                context, sources, manual_text, parsed_by_key=parsed_by_key
+            )
         except NoExtractableContent:
             return [], "no_extractable_content"
         except GatewayRejected:
@@ -362,6 +474,8 @@ class IngestionWorker:
         context: dict[str, Any],
         sources: list[tuple[dict[str, Any], bytes]],
         manual_text: str | None,
+        *,
+        parsed_by_key: dict[str, str] | None = None,
     ) -> list[Any]:
         """Run one provider call per source so every upload contributes candidates.
 
@@ -389,8 +503,12 @@ class IngestionWorker:
                 )
             return candidates
         empty_source = False
+        per_upload_text = parsed_by_key or {}
         for upload, file_bytes in sources:
             call_text, pending_text = pending_text, None
+            doc_text = per_upload_text.get(upload["object_key"])
+            if doc_text:
+                call_text = f"{call_text}\n\n{doc_text}" if call_text else doc_text
             try:
                 candidates.extend(
                     self.extractor.extract(
@@ -603,6 +721,35 @@ class IngestionWorker:
             self._finish_job(connection, job, "dead_lettered" if retryable else "failed", safe_code)
 
     def _handle_delete(self, job: dict[str, Any]) -> None:
+        payload = job.get("payload") or {}
+        if isinstance(payload, dict) and payload.get("kind") == "derivative_cleanup":
+            derivative_id = str(payload.get("derivative_id") or "").strip()
+            if not derivative_id:
+                with self.engine.begin() as connection:
+                    self._scope(connection, job["owner_user_id"])
+                    self._finish_job(connection, job, "succeeded", None)
+                return
+            if self.derivative_deleter is not None:
+                if not self.derivative_deleter(derivative_id):
+                    self._retry_or_fail(job, "deletion_failed")
+                    return
+                with self.engine.begin() as connection:
+                    self._scope(connection, job["owner_user_id"])
+                    self._finish_job(connection, job, "succeeded", None)
+                return
+            try:
+                self.storage.delete_object(derivative_id)
+                observed = self.storage.head_object(derivative_id)
+            except StorageUnavailable:
+                self._retry_or_fail(job, "deletion_failed")
+                return
+            if observed is not None:
+                self._retry_or_fail(job, "deletion_failed")
+                return
+            with self.engine.begin() as connection:
+                self._scope(connection, job["owner_user_id"])
+                self._finish_job(connection, job, "succeeded", None)
+            return
         with self.engine.begin() as connection:
             self._scope(connection, job["owner_user_id"])
             upload = (
@@ -751,8 +898,16 @@ class IngestionWorker:
         )
 
 
-def build_worker(settings: Settings) -> IngestionWorker:
+def build_worker(
+    settings: Settings,
+    *,
+    scanner: Callable[[bytes, str], None] | None = None,
+    ocr_provider: OcrProvider | None = None,
+    derivative_deleter: Callable[[str], bool] | None = None,
+) -> IngestionWorker:
     from memora.db.runtime import database_engine
+    from memora.modules.ingestion.ocr import build_ocr_provider_from_env
+    from memora.modules.ingestion.scanners import build_scanner_from_env
 
     if settings.database_url is None:
         raise RuntimeError("MEMORA_DATABASE_URL is required for the ingestion worker")
@@ -765,6 +920,9 @@ def build_worker(settings: Settings) -> IngestionWorker:
         settings,
         protector=protector,
         worker_id=f"ingestion-{uuid4()}",
+        scanner=scanner if scanner is not None else build_scanner_from_env(),
+        ocr_provider=ocr_provider if ocr_provider is not None else build_ocr_provider_from_env(),
+        derivative_deleter=derivative_deleter,
     )
 
 

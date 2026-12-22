@@ -193,14 +193,13 @@ def inspect_image_safety(payload: bytes, media_type: str, *, strict: bool = Fals
             _reject_malicious_payload("Missing image dimensions.")
 
 
-def validate_upload_bytes(
+def validate_upload_envelope(
     *,
     payload: bytes,
     declared_name: str,
     declared_media_type: str,
     maximum: int,
     expected_sha256: str,
-    require_screening: bool = False,
 ) -> FileEvidence:
     validate_byte_size(len(payload), maximum)
     normalized_declared = validate_declared_media_type(
@@ -221,15 +220,6 @@ def validate_upload_bytes(
             "The file content does not match the declared file type.",
             "correct_input",
         )
-    if require_screening:
-        from memora.modules.ingestion.screen import screen
-
-        screen(payload, detected)
-    elif detected == "application/pdf":
-        inspect_pdf_safety(payload)
-    else:
-        inspect_image_safety(payload, detected)
-
     digest = hashlib.sha256(payload).hexdigest()
     if digest != expected_sha256.lower():
         raise ApiError(
@@ -245,6 +235,35 @@ def validate_upload_bytes(
         byte_size=len(payload),
         content_sha256=digest,
     )
+
+
+def validate_upload_bytes(
+    *,
+    payload: bytes,
+    declared_name: str,
+    declared_media_type: str,
+    maximum: int,
+    expected_sha256: str,
+    require_screening: bool = False,
+) -> FileEvidence:
+    evidence = validate_upload_envelope(
+        payload=payload,
+        declared_name=declared_name,
+        declared_media_type=declared_media_type,
+        maximum=maximum,
+        expected_sha256=expected_sha256,
+    )
+    detected = evidence.detected_media_type
+    if require_screening:
+        from memora.modules.ingestion.screen import screen
+
+        screen(payload, detected)
+    elif detected == "application/pdf":
+        inspect_pdf_safety(payload)
+    else:
+        inspect_image_safety(payload, detected)
+
+    return evidence
 
 
 def sha256_hex(payload: bytes) -> str:
