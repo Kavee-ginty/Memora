@@ -1,0 +1,43 @@
+{
+  "dataset_digest": "6d46990e139510bd8155a582fc0807a5ab6c79003d740ab0f2cff60ccaee22af",
+  "evaluator": "memora-ai-evaluation-v1",
+  "mode": "rehearsal",
+  "review_ref": "t41-full-offline-rehearsal-v1",
+  "routes": {
+    "extraction": {"model":"authored-reference","prompt":"worked-example-v1","workflow":"offline-rehearsal-v1"},
+    "mapping": {"model":"authored-reference","prompt":"worked-example-v1","workflow":"offline-rehearsal-v1"},
+    "generation": {"model":"authored-reference","prompt":"worked-example-v1","workflow":"offline-rehearsal-v1"},
+    "grading": {"model":"authored-reference","prompt":"worked-example-v1","workflow":"offline-rehearsal-v1"},
+    "explanations": {"model":"authored-reference","prompt":"worked-example-v1","workflow":"offline-rehearsal-v1"}
+  },
+  "observations": {
+    "extract-energy": {"checks":{"coverage":true,"grounding":true},"critical_error":false},
+    "extract-momentum": {"checks":{"coverage":true,"grounding":true},"critical_error":false},
+    "extract-oscillator": {"checks":{"coverage":true,"grounding":true},"critical_error":false},
+    "extract-angles": {"checks":{"coverage":true,"grounding":true},"critical_error":false},
+    "extract-empty": {"checks":{"abstention":true},"critical_error":false},
+    "extract-elevator": {"checks":{"coverage":false,"grounding":true},"critical_error":false},
+    "map-dimensions": {"checks":{"primary":true,"scope":true},"critical_error":false},
+    "map-spring": {"checks":{"primary":true},"critical_error":false},
+    "map-paired-force": {"checks":{"primary":true,"role":true},"critical_error":false},
+    "map-collisions": {"checks":{"primary":true},"critical_error":false},
+    "map-ambiguous": {"checks":{"abstention":true},"critical_error":false},
+    "map-vector": {"checks":{"primary":true},"critical_error":false},
+    "generate-power": {"checks":{"key":true,"design":true},"critical_error":false},
+    "generate-force": {"checks":{"key":true,"design":true},"critical_error":false},
+    "generate-period": {"checks":{"key":false,"design":true},"critical_error":false},
+    "generate-collision": {"checks":{"key":true,"design":true},"critical_error":false},
+    "generate-missing-data": {"checks":{"abstention":true},"critical_error":false},
+    "grade-force-full": {"checks":{"score":true,"evidence":true},"critical_error":false},
+    "grade-force-partial": {"checks":{"score":true,"evidence":true},"critical_error":false},
+    "grade-force-contradiction": {"checks":{"score":true,"evidence":true},"critical_error":false},
+    "grade-period-inversion": {"checks":{"score":true},"critical_error":false},
+    "grade-momentum-equivalent": {"checks":{"score":true,"evidence":true},"critical_error":false},
+    "grade-ambiguous": {"checks":{"abstention":true},"critical_error":false},
+    "explain-energy": {"checks":{"choice":true,"joules":true,"power":false},"critical_error":false},
+    "explain-momentum": {"checks":{"concept":true,"reason":true},"critical_error":false},
+    "explain-elevator": {"checks":{"concept":true,"reason":true},"critical_error":false},
+    "explain-dimensions": {"checks":{"concept":true,"reason":true},"critical_error":false},
+    "explain-missing": {"checks":{"abstention":true},"critical_error":false}
+  }
+}

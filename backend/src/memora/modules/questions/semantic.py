@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from dataclasses import replace
 from typing import Literal, TypedDict
+from uuid import uuid4
 
 from langgraph.graph import END, START, StateGraph
+from langsmith import tracing_context
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
 
+from memora.core.ai_tracing import trace_exporter
 from memora.core.config import Settings
 from memora.core.model_gateway import (
     GatewayRejected,
@@ -193,6 +197,7 @@ class SemanticGrader:
             prompt_version=PROMPT,
             budget=PostgresBudget(engine, settings.ai_daily_token_budget),
             post_json=post_json,
+            traces=trace_exporter(settings),
         )
 
     def grade(self, snapshot: QuestionSnapshot, answer: ShortAnswerText) -> GradeOutcome:
@@ -214,6 +219,7 @@ class SemanticGrader:
         }
         normalized = ""
         proposal = None
+        correlation_id = uuid4()
 
         def prepare(state: Progress) -> Progress:
             nonlocal normalized
@@ -252,7 +258,7 @@ class SemanticGrader:
             evidence["requested_model"] = self.gateway.route.model
             evidence["requested_provider"] = self.gateway.route.provider_name
             try:
-                proposal = self.gateway.invoke(request)
+                proposal = self.gateway.invoke(request, correlation_id=correlation_id)
                 evidence["model"] = self.gateway.route.model
                 evidence["provider"] = self.gateway.route.provider_name
             except GatewayRejected:
@@ -263,11 +269,23 @@ class SemanticGrader:
 
         def validate(state: Progress) -> Progress:
             if proposal is not None:
+                started = time.perf_counter()
                 try:
                     evidence["ranges"] = _validated_ranges(rubric, normalized, proposal)
                     evidence["status"] = "validated"
                 except ValueError:
                     evidence["status"] = "rejected"
+                if self.gateway.traces:
+                    self.gateway.traces.record(
+                        step="grading_validation",
+                        correlation_id=correlation_id,
+                        model=self.gateway.route.model,
+                        prompt_version=PROMPT,
+                        tokens_in=0,
+                        tokens_out=0,
+                        latency_ms=(time.perf_counter() - started) * 1000,
+                        outcome="ok" if evidence["status"] == "validated" else "schema_rejected",
+                    )
             return {"phase": "stop"}
 
         graph = StateGraph(Progress)
@@ -280,5 +298,6 @@ class SemanticGrader:
         )
         graph.add_edge("propose", "validate")
         graph.add_edge("validate", END)
-        graph.compile(name="short_answer_v1").invoke({"phase": "prepare"})
+        with tracing_context(enabled=False):
+            graph.compile(name="short_answer_v1").invoke({"phase": "prepare"})
         return replay_grade(snapshot, answer, evidence)

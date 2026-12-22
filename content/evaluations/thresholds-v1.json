@@ -1,0 +1,14 @@
+{
+  "version": "t41-pilot-v1",
+  "dataset_digest": "6d46990e139510bd8155a582fc0807a5ab6c79003d740ab0f2cff60ccaee22af",
+  "evaluator": "memora-ai-evaluation-v1",
+  "approval_ref": "T41-pilot-approval-v1",
+  "baseline_digest": null,
+  "limits": {
+    "extraction": { "min_quality_percent": 90, "max_p95_ms": 45000, "max_mean_cost_microusd": 20000 },
+    "mapping": { "min_quality_percent": 90, "max_p95_ms": 3000, "max_mean_cost_microusd": 3000 },
+    "generation": { "min_quality_percent": 90, "max_p95_ms": 15000, "max_mean_cost_microusd": 10000 },
+    "grading": { "min_quality_percent": 90, "max_p95_ms": 3000, "max_mean_cost_microusd": 5000 },
+    "explanations": { "min_quality_percent": 90, "max_p95_ms": 5000, "max_mean_cost_microusd": 5000 }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "dataset_digest": "6d46990e139510bd8155a582fc0807a5ab6c79003d740ab0f2cff60ccaee22af",
+  "evaluator": "memora-ai-evaluation-v1",
+  "mode": "measured",
+  "review_ref": "issue-89-comment-7926069316",
+  "routes": {
+    "grading": {
+      "model": "openai/gpt-oss-20b",
+      "prompt": "short-answer-v1",
+      "workflow": "semantic-claim-v1"
+    }
+  },
+  "observations": {
+    "grade-force-partial": {
+      "checks": {
+        "score": true,
+        "evidence": true
+      },
+      "critical_error": false,
+      "latency_ms": 1203,
+      "cost_microusd": 160
+    }
+  }
+}
