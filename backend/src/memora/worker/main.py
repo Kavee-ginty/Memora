@@ -346,6 +346,23 @@ def main() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
     ingestion_worker = build_worker(settings)
+    embedding_worker = None
+    if (
+        os.environ.get("MEMORA_EMBEDDING_ENDPOINT_URL", "").strip()
+        and os.environ.get("MEMORA_EMBEDDING_API_TOKEN", "").strip()
+        and os.environ.get("MEMORA_EMBEDDING_ALLOWED_HOSTS", "").strip()
+    ):
+        from memora.worker.embeddings import build_embedding_worker
+
+        embedding_worker = build_embedding_worker(ingestion_worker.engine)
+
+    def _cycle_callback() -> bool:
+        worked = bool(ingestion_worker.run_once())
+        if embedding_worker is not None:
+            report = embedding_worker.run_once()
+            worked = worked or report.indexed > 0
+        return worked
+
     from memora.core.export import monitoring
 
     if settings.environment in {"staging", "production"}:
@@ -355,7 +372,7 @@ def main() -> None:
     with monitoring("worker"):
         run_worker(
             ingestion_worker.engine,
-            cycle_callback=ingestion_worker.run_once,
+            cycle_callback=_cycle_callback,
         )
 
 

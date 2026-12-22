@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
@@ -75,12 +76,15 @@ def index_items(
     *,
     client: EmbeddingClient,
     store: VectorIndexStore,
+    eligibility_checker: Callable[[EmbeddingTarget, UUID], bool] | None = None,
 ) -> IndexCoverageReport:
     """Populate authorized concept, claim, and question vectors idempotently.
 
     - Excludes stale or unapproved versions.
     - Skips items whose (entity_id, model_key, content_hash) is already indexed.
     - Bounds private fragments and enforces 2048 finite dimensions before upsert.
+    - Optionally re-checks authoritative eligibility right before publication so
+      a version revoked during an embedding call cannot be published.
     """
     indexed = 0
     skipped_unchanged = 0
@@ -122,6 +126,16 @@ def index_items(
             continue
 
         vector = validate_vector(client.embed(bounded))
+        if eligibility_checker is not None and not eligibility_checker(
+            item.target, item.entity_id
+        ):
+            store.delete_vector(
+                target=item.target,
+                entity_id=item.entity_id,
+                model_key=client.model_key,
+            )
+            excluded += 1
+            continue
         store.upsert_vector(
             target=item.target,
             entity_id=item.entity_id,

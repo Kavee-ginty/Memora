@@ -371,3 +371,166 @@ def test_conflicting_entries_for_same_id_stay_revoked_in_both_orders(stale_first
         )
         is None
     )
+
+
+def test_rejects_unapproved_routes_and_accepts_allowlisted_openrouter() -> None:
+    transport = _StubTransport()
+
+    # Unapproved public hosts are rejected even if placed in allowlist.
+    for public_url in (
+        "https://api.openai.com/v1/embeddings",
+        "https://api.cohere.ai/v1/embeddings",
+        "https://api-inference.huggingface.co/models/test",
+    ):
+        with pytest.raises(EmbeddingConfigError):
+            PrivateNemotronEmbeddingClient(
+                endpoint_url=public_url,
+                api_token="synthetic-token",
+                transport=transport,
+                allowed_hosts=frozenset(
+                    {"api.openai.com", "api.cohere.ai", "api-inference.huggingface.co"}
+                ),
+            )
+
+    # OpenRouter is rejected unless explicitly allowlisted.
+    with pytest.raises(EmbeddingConfigError):
+        PrivateNemotronEmbeddingClient(
+            endpoint_url="https://openrouter.ai/api/v1/embeddings",
+            api_token="synthetic-token",
+            transport=transport,
+            allowed_hosts=_APPROVED_HOSTS,
+        )
+
+    # Explicitly allowlisted OpenRouter route succeeds with provider-stripped model name.
+    or_transport = _StubTransport(model="text-embedding-3-large")
+    or_client = PrivateNemotronEmbeddingClient(
+        endpoint_url="https://openrouter.ai/api/v1/embeddings",
+        api_token="synthetic-token",
+        transport=or_transport,
+        allowed_hosts=frozenset({"openrouter.ai"}),
+    )
+    vec = or_client.embed("Newton's third law")
+    assert len(vec) == EMBEDDING_DIMENSIONS
+    assert or_transport.calls[0]["headers"]["X-No-Retention"] == "true"
+    assert or_transport.calls[0]["headers"]["X-Data-Retention"] == "none"
+
+
+def test_version_revoked_during_embedding_call_is_not_published() -> None:
+    store = _InMemoryVectorStore()
+    c_id = uuid4()
+    eligible = True
+
+    class _RevokingTransport(_StubTransport):
+        def post(
+            self,
+            url: str,
+            *,
+            headers: dict[str, str],
+            json_body: dict[str, Any],
+            timeout: float,
+        ) -> tuple[int, dict[str, Any]]:
+            nonlocal eligible
+            # Simulate authoritative revocation happening mid-flight during embed call.
+            eligible = False
+            return super().post(url, headers=headers, json_body=json_body, timeout=timeout)
+
+    client = PrivateNemotronEmbeddingClient(
+        endpoint_url="https://embed.internal.memora.local/v1/embeddings",
+        api_token="synthetic-token",
+        transport=_RevokingTransport(),
+        allowed_hosts=_APPROVED_HOSTS,
+    )
+    report = index_items(
+        [
+            IndexItem(
+                EmbeddingTarget.CONCEPT,
+                c_id,
+                "Conservation of angular momentum",
+                is_approved=True,
+            )
+        ],
+        client=client,
+        store=store,
+        eligibility_checker=lambda _target, _entity_id: eligible,
+    )
+    assert report.indexed == 0
+    assert report.excluded_stale_or_unapproved == 1
+    assert (
+        store.get_content_hash(
+            target=EmbeddingTarget.CONCEPT, entity_id=c_id, model_key=DEFAULT_MODEL_KEY
+        )
+        is None
+    )
+
+
+def test_load_authoritative_items_covers_concepts_claims_and_questions() -> None:
+    from memora.worker.embeddings import load_authoritative_items
+
+    c_id, cl_id, q_id = uuid4(), uuid4(), uuid4()
+
+    class _FakeMappings:
+        def __init__(self, rows: list[dict[str, Any]]) -> None:
+            self._rows = rows
+
+        def mappings(self) -> list[dict[str, Any]]:
+            return self._rows
+
+    class _FakeConnection:
+        def __init__(self) -> None:
+            self._call = 0
+
+        def execute(self, _sql: Any) -> _FakeMappings:
+            self._call += 1
+            if self._call == 1:
+                return _FakeMappings(
+                    [
+                        {
+                            "id": c_id,
+                            "title": "Force",
+                            "definition": "Mass times acceleration",
+                            "is_approved": True,
+                            "is_stale": False,
+                        }
+                    ]
+                )
+            if self._call == 2:
+                return _FakeMappings(
+                    [
+                        {
+                            "id": cl_id,
+                            "statement": "SI unit is newton",
+                            "is_approved": True,
+                            "is_stale": False,
+                        }
+                    ]
+                )
+            return _FakeMappings(
+                [
+                    {
+                        "id": q_id,
+                        "prompt": "What is the SI unit of force?",
+                        "explanation": "Newton",
+                        "is_approved": True,
+                        "is_stale": False,
+                    }
+                ]
+            )
+
+    class _FakeBegin:
+        def __enter__(self) -> _FakeConnection:
+            return _FakeConnection()
+
+        def __exit__(self, *_args: object) -> bool:
+            return False
+
+    class _FakeEngine:
+        def begin(self) -> _FakeBegin:
+            return _FakeBegin()
+
+    items = load_authoritative_items(_FakeEngine())  # type: ignore[arg-type]
+    assert [i.target for i in items] == [
+        EmbeddingTarget.CONCEPT,
+        EmbeddingTarget.CLAIM,
+        EmbeddingTarget.QUESTION,
+    ]
+    assert [i.entity_id for i in items] == [c_id, cl_id, q_id]
