@@ -68,11 +68,11 @@ If two sources appear inconsistent, stop implementation and resolve the conflict
 | T33 | LangGraph worker and checkpoints | **Done** | Ginodh | 4 | T09, T20, T32 | `task/T33-langgraph-worker` | Worker |
 | T34 | Secure document parsing and OCR | **Done** | Dasun | 6 | T09, T20, T23 | `task/T34-document-parsing` | Ingestion |
 | T35 | Private embeddings and vector indexing | **Done** | Dasun | 5 | T04, T08, T12, T23, T24 | `task/T35-private-embeddings` | Data and ML |
-| T36 | Hybrid retrieval and curriculum resolution | **In Progress** | Ginodh | 6 | T08, T24, T35 | `task/T36-curriculum-retrieval` | Knowledge retrieval |
-| T37 | Ingestion and verification graph | Blocked | - | 7 | T10, T11, T33, T34, T36 | `task/T37-ingestion-graph` | Ingestion and memory |
-| T38 | Grounded fallback question generation | Blocked | - | 8 | T12, T13, T24, T33, T36 | `task/T38-question-generation` | Assessment |
+| T36 | Hybrid retrieval and curriculum resolution | **Done** | Ginodh | 6 | T08, T24, T35 | `task/T36-curriculum-retrieval` | Knowledge retrieval |
+| T37 | Ingestion and verification graph | **Ready** | - | 7 | T10, T11, T33, T34, T36 | `task/T37-ingestion-graph` | Ingestion and memory |
+| T38 | Grounded fallback question generation | **Ready** | - | 8 | T12, T13, T24, T33, T36 | `task/T38-question-generation` | Assessment |
 | T39 | Semantic short-answer evaluation | **Done** | Ginodh | 5 | T12, T13, T33 | `task/T39-semantic-grading` | Grading |
-| T40 | Grounded feedback and explanations | Blocked | - | 4 | T11, T13, T14, T33, T36 | `task/T40-grounded-explanations` | Learning feedback |
+| T40 | Grounded feedback and explanations | **Ready** | - | 4 | T11, T13, T14, T33, T36 | `task/T40-grounded-explanations` | Learning feedback |
 | T41 | LangSmith tracing and AI evaluation | **Done** | Dima | 5 | T23, T24, T32 | `task/T41-ai-evaluations` | AI quality |
 | T42 | AI pipeline integration and failure testing | Blocked | - | 5 | T22, T25, T37, T38, T39, T40, T41 | `task/T42-ai-integration` | Integration and QA |
 
@@ -430,7 +430,7 @@ All eight T26A dependencies are complete. T42 gates only T26B within T26.
 T32 is Done after [PR #78](https://github.com/Kavee-ginty/Memora/pull/78). T33 is Done after [PR #80](https://github.com/Kavee-ginty/Memora/pull/80). T39 is Done after [PR #85](https://github.com/Kavee-ginty/Memora/pull/85).
 T34 ([PR #87](https://github.com/Kavee-ginty/Memora/pull/87)), T41 ([PR #90](https://github.com/Kavee-ginty/Memora/pull/90)) and T35 ([PR #88](https://github.com/Kavee-ginty/Memora/pull/88)) are Done.
 T35 uses the approved OpenRouter model change documented in [the T35 evidence](../learning/T35_Study_Note.md).
-T36 is In Progress. T37, T38 and T40 still require T36. T42 still needs T37, T38 and T40 and owns the full integrated evaluation baseline. T28 still depends on T26.
+T36 is Done after [PR #92](https://github.com/Kavee-ginty/Memora/pull/92). T37, T38 and T40 are Ready. T42 still needs T37, T38 and T40 and owns the full integrated evaluation baseline. T28 still depends on T26.
 
 T22 completed in [PR #66](https://github.com/Kavee-ginty/Memora/pull/66)
 at [0f1edb2](https://github.com/Kavee-ginty/Memora/commit/0f1edb21e6625826ade4c6c83e8a89e8972027fc).
