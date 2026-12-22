@@ -126,9 +126,7 @@ def index_items(
             continue
 
         vector = validate_vector(client.embed(bounded))
-        if eligibility_checker is not None and not eligibility_checker(
-            item.target, item.entity_id
-        ):
+        if eligibility_checker is not None and not eligibility_checker(item.target, item.entity_id):
             store.delete_vector(
                 target=item.target,
                 entity_id=item.entity_id,
