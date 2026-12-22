@@ -76,3 +76,39 @@ def test_t36_evaluation_cases_and_release_thresholds():
     assert set(labels["evaluation"]) == {c["id"] for c in cases if c["area"] == "mapping"}
     assert not {c[0] for c in labels["calibration"]} & {c[0] for c in labels["holdout"]}
     assert labels["policy"] == {"min_similarity": MIN_SIMILARITY, "min_margin": MIN_MARGIN}
+
+
+def test_embedding_dotenv_pipeline(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    import memora.worker.main as entrypoint
+    from memora.core.config import Settings
+    from memora.modules.embeddings.client import DEFAULT_MODEL_KEY, EmbeddingConfigError
+    from memora.worker.main import build_pipeline
+
+    monkeypatch.setattr(entrypoint, "build_worker", lambda settings: Mock())
+    for suffix in ("ENDPOINT_URL", "API_TOKEN", "MODEL_KEY", "ALLOWED_HOSTS"):
+        monkeypatch.delenv("MEMORA_EMBEDDING_" + suffix, raising=False)
+    monkeypatch.delenv("MEMORA_OPENROUTER_API_KEY", raising=False)
+    path = tmp_path / ".env"
+    path.write_text(
+        "MEMORA_OPENROUTER_API_KEY=synthetic-reference\n"
+        "MEMORA_EMBEDDING_API_TOKEN=${MEMORA_OPENROUTER_API_KEY}\n"
+        "MEMORA_EMBEDDING_ALLOWED_HOSTS=openrouter.ai\n"
+        "MEMORA_EMBEDDING_ENDPOINT_URL=https://openrouter.ai/api/v1/embeddings\n"
+        "MEMORA_EMBEDDING_MODEL_KEY=openai/text-embedding-3-large\n"
+        "MEMORA_INGESTION_ENCRYPTION_KEY=\n"
+    )
+    settings = Settings(_env_file=path)
+    assert settings.embedding_api_token.get_secret_value() == "synthetic-reference"
+    assert "synthetic-reference" not in repr(settings)
+    assert settings.ingestion_encryption_key is None
+    worker, indexer = build_pipeline(settings)
+    assert worker.embedding_client is indexer.client
+    assert indexer.client.model_key == DEFAULT_MODEL_KEY
+    monkeypatch.setenv("MEMORA_EMBEDDING_API_TOKEN", "synthetic-override")
+    assert Settings(_env_file=path).embedding_api_token.get_secret_value() == "synthetic-override"
+    monkeypatch.setenv("MEMORA_EMBEDDING_API_TOKEN", "")
+    with pytest.raises(EmbeddingConfigError):
+        build_pipeline(Settings(_env_file=path))
+    assert build_pipeline(Settings(_env_file=None))[1] is None

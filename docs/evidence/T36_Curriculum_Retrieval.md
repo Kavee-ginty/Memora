@@ -103,3 +103,30 @@ rankings, decisions and latency.
     python tests/retrieval_pilot.py --live holdout
 
 T42 owns integrated release evidence. T36 does not authorize release promotion.
+
+## Docker worker smoke check
+
+A fresh PostgreSQL 16 pgvector database and the Compose worker used the same
+configured T35 client for indexing and retrieval. The API container received
+no embedding token. A temporary encryption key protected the synthetic update.
+
+The ingestion service created an update for a synthetic owner with consent.
+A fixture supplied a single extracted title with no exact alias. The real
+worker claimed the job, checked consent, called Azure via OpenRouter, scored
+the scoped vectors and persisted the result. The service committed the
+approved pair. A replay returned the same receipt and exactly one commit row.
+This covers T36 from an extracted title to commit. Generative extraction and
+the T37 workflow were outside the test.
+
+| Observation | Result |
+| --- | --- |
+| Seed vectors | 14 concepts and 15 claims |
+| Repeat indexing | 29 unchanged, no extra calls |
+| Query | One live embedding, 2,048 dimensions |
+| Resolution | semantic, PHYS-MEC-VELOCITY, cosine 0.741657 |
+| Worker callback including the index check | 1,707 ms |
+| Reported total for 30 requests | USD 0.00008892 |
+
+The standard Compose entry point also started successfully. After forwarding
+the device key and retrying three synthetic notification jobs with the local
+logging provider, the ingestion, memory and notification jobs all succeeded.

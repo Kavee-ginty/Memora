@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import logging
-import os
 from uuid import UUID
 
 from sqlalchemy import Engine, text
 
+from memora.core.config import Settings, get_settings
 from memora.modules.embeddings.client import (
     DEFAULT_MODEL_KEY,
     EmbeddingConfigError,
@@ -166,13 +166,19 @@ class EmbeddingWorker:
         return report
 
 
-def build_embedding_client() -> PrivateNemotronEmbeddingClient:
-    """Build the shared T35 client from explicit environment configuration."""
-    endpoint = os.environ.get("MEMORA_EMBEDDING_ENDPOINT_URL", "").strip()
-    token = os.environ.get("MEMORA_EMBEDDING_API_TOKEN", "").strip()
-    raw_hosts = os.environ.get("MEMORA_EMBEDDING_ALLOWED_HOSTS", "").strip()
-    allowed_hosts = frozenset(h.strip() for h in raw_hosts.split(",") if h.strip())
-    model_key = os.environ.get("MEMORA_EMBEDDING_MODEL_KEY", DEFAULT_MODEL_KEY).strip()
+def build_embedding_client(settings: Settings | None = None) -> PrivateNemotronEmbeddingClient:
+    """Use the same resolved environment and dotenv settings as the ingestion worker."""
+    settings = settings or get_settings()
+    endpoint = settings.embedding_endpoint_url.strip()
+    token = (
+        settings.embedding_api_token.get_secret_value().strip()
+        if settings.embedding_api_token
+        else ""
+    )
+    allowed_hosts = frozenset(
+        h.strip() for h in settings.embedding_allowed_hosts.split(",") if h.strip()
+    )
+    model_key = settings.embedding_model_key.strip() or DEFAULT_MODEL_KEY
     if not endpoint or not token or not allowed_hosts:
         raise EmbeddingConfigError(
             "MEMORA_EMBEDDING_ENDPOINT_URL, MEMORA_EMBEDDING_API_TOKEN, and "
@@ -186,8 +192,8 @@ def build_embedding_client() -> PrivateNemotronEmbeddingClient:
     )
 
 
-def build_embedding_worker(engine: Engine) -> EmbeddingWorker:
-    return EmbeddingWorker(engine=engine, client=build_embedding_client())
+def build_embedding_worker(engine: Engine, settings: Settings | None = None) -> EmbeddingWorker:
+    return EmbeddingWorker(engine=engine, client=build_embedding_client(settings))
 
 
 __all__ = [

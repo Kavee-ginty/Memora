@@ -41,10 +41,30 @@ Adjust the database user and name if you changed `POSTGRES_USER` or `POSTGRES_DB
 
 ## Optional worker profile
 
-The worker is a placeholder until feature tasks register durable job consumers. It is excluded from the default profile and exits after logging that no jobs are registered. It is not a long-running service yet.
+The worker is a long-running consumer. Migrate and seed the local database first.
+For manual notes, set a dedicated base64-encoded 32-byte
+`MEMORA_INGESTION_ENCRYPTION_KEY` shared by the API and worker. Preserve this
+key across restarts. Local retrieval does not require Supabase administration
+credentials. Operations that administer Supabase still require them.
+
+For T35/T36, define the approved OpenRouter key before the following lines.
+Leave the embedding settings blank to run without semantic retrieval.
+
+```dotenv
+MEMORA_EMBEDDING_ENDPOINT_URL=https://openrouter.ai/api/v1/embeddings
+MEMORA_EMBEDDING_ALLOWED_HOSTS=openrouter.ai
+MEMORA_EMBEDDING_MODEL_KEY=openai/text-embedding-3-large
+MEMORA_EMBEDDING_API_TOKEN=${MEMORA_OPENROUTER_API_KEY}
+```
+
+From a separate worktree, use the absolute path to the local environment file.
+Compose passes the embedding token only to the worker. Indexing missing or
+changed content makes paid requests. T36 resolves extracted concept titles.
+The deterministic extractor only recognizes known aliases and patterns.
 
 ```powershell
-docker compose --env-file .env -f infra/compose.yaml --profile worker run --rm --no-deps worker
+docker compose --env-file .env -f infra/compose.yaml --profile worker config --quiet
+docker compose --env-file .env -f infra/compose.yaml --profile worker up -d --build worker
 ```
 
 ## Logs

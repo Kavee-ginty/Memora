@@ -6,7 +6,7 @@ from typing import Literal, Self
 from urllib.parse import urlparse
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -109,6 +109,21 @@ class Settings(BaseSettings):
     fcm_service_account_file: str | None = Field(default=None, repr=False)
 
     ingestion_encryption_key: SecretStr | None = Field(default=None, repr=False)
+    embedding_endpoint_url: str = ""
+    embedding_allowed_hosts: str = ""
+    embedding_model_key: str = ""
+    embedding_api_token: SecretStr | None = Field(default=None, repr=False)
+
+    @field_validator(
+        "ingestion_encryption_key",
+        "supabase_service_role_key",
+        "embedding_api_token",
+        mode="before",
+    )
+    @classmethod
+    def empty_optional_secret(cls, value):
+        return None if isinstance(value, str) and not value.strip() else value
+
     extraction_provider: Literal["deterministic", "openrouter"] = "deterministic"
     openrouter_api_key: SecretStr | None = Field(default=None, repr=False)
     openrouter_model: str | None = None
