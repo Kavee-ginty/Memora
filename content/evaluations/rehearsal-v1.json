@@ -1,0 +1,20 @@
+{
+  "dataset_digest": "6d46990e139510bd8155a582fc0807a5ab6c79003d740ab0f2cff60ccaee22af",
+  "evaluator": "memora-ai-evaluation-v1",
+  "mode": "rehearsal",
+  "review_ref": "t41-worked-examples-v1",
+  "routes": {
+    "extraction": { "model": "reference", "prompt": "example-v1", "workflow": "rehearsal-v1" },
+    "mapping": { "model": "reference", "prompt": "example-v1", "workflow": "rehearsal-v1" },
+    "generation": { "model": "reference", "prompt": "example-v1", "workflow": "rehearsal-v1" },
+    "grading": { "model": "reference", "prompt": "example-v1", "workflow": "rehearsal-v1" },
+    "explanations": { "model": "reference", "prompt": "example-v1", "workflow": "rehearsal-v1" }
+  },
+  "observations": {
+    "extract-energy": { "checks": { "coverage": true, "grounding": true }, "critical_error": false },
+    "map-ambiguous": { "checks": { "abstention": true }, "critical_error": false },
+    "generate-power": { "checks": { "key": true, "design": true }, "critical_error": false },
+    "grade-force-partial": { "checks": { "score": true, "evidence": true }, "critical_error": false },
+    "explain-energy": { "checks": { "choice": true, "joules": true, "power": false }, "critical_error": false }
+  }
+}

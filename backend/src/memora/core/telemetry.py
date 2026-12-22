@@ -409,8 +409,8 @@ def record_ai_event(
     model: str,
     prompt_version: str,
     provider: str | None = None,
-    tokens_in: int = 0,
-    tokens_out: int = 0,
+    tokens_in: int | None = None,
+    tokens_out: int | None = None,
     validation_outcome: str = "ok",
     latency_ms: float = 0.0,
 ) -> None:
@@ -424,11 +424,11 @@ def record_ai_event(
     if provider is not None:
         labels["provider"] = sanitize_label_value(provider)
     REGISTRY.inc_counter("memora_ai_operations_total", labels)
-    if tokens_in > 0:
+    if tokens_in is not None and tokens_in > 0:
         REGISTRY.inc_counter(
             "memora_ai_tokens_total", {**labels, "direction": "in"}, float(tokens_in)
         )
-    if tokens_out > 0:
+    if tokens_out is not None and tokens_out > 0:
         REGISTRY.inc_counter(
             "memora_ai_tokens_total", {**labels, "direction": "out"}, float(tokens_out)
         )
