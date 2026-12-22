@@ -110,21 +110,24 @@ class IngestionWorker:
         with self.engine.begin() as connection:
             self._scope(connection, owner_user_id)
             for did in derivative_ids:
+                dedupe_key = f"derivative-cleanup:{did}"
                 connection.execute(
                     text("""
                         INSERT INTO background_jobs (
-                            id, job_type, owner_user_id, resource_type, resource_id,
+                            id, job_type, dedupe_key, owner_user_id, resource_type, resource_id,
                             status, payload, attempt_count, max_attempts, available_at
                         )
                         VALUES (
-                            :id, :job_type, :owner_user_id, 'derivative', :resource_id,
+                            :id, :job_type, :dedupe_key, :owner_user_id, 'derivative', :resource_id,
                             'retry_wait', CAST(:payload AS jsonb), 0, 5,
                             now() + interval '30 seconds'
                         )
+                        ON CONFLICT (dedupe_key) DO NOTHING
                         """),
                     {
                         "id": uuid4(),
                         "job_type": JOB_DELETE_UPLOAD,
+                        "dedupe_key": dedupe_key,
                         "owner_user_id": owner_user_id,
                         "resource_id": resource_id,
                         "payload": json.dumps({"kind": "derivative_cleanup", "derivative_id": did}),
@@ -433,7 +436,20 @@ class IngestionWorker:
                         owner_user_id=update.get("owner_user_id"),
                         resource_id=update["id"],
                     )
-                parsed_text = "\n\n".join(p.text for p in parsed.pages if p.text).strip()
+                page_chunks = []
+                for p in parsed.pages:
+                    if not p.text:
+                        continue
+                    flags = []
+                    if getattr(p, "ocr_used", False):
+                        flags.append("ocr")
+                    if getattr(p, "uncertain", False):
+                        flags.append("uncertain")
+                    if getattr(p, "is_handwritten", False):
+                        flags.append("handwritten")
+                    suffix = f", {', '.join(flags)}" if flags else ""
+                    page_chunks.append(f"[page {p.page_number}{suffix}] {p.text}")
+                parsed_text = "\n\n".join(page_chunks).strip()
                 if parsed_text:
                     parsed_by_key[upload["object_key"]] = parsed_text
             except StorageUnavailable:
@@ -710,6 +726,27 @@ class IngestionWorker:
             self._finish_job(connection, job, "dead_lettered" if retryable else "failed", safe_code)
 
     def _handle_delete(self, job: dict[str, Any]) -> None:
+        payload = job.get("payload") or {}
+        if isinstance(payload, dict) and payload.get("kind") == "derivative_cleanup":
+            derivative_id = str(payload.get("derivative_id") or "").strip()
+            if not derivative_id:
+                with self.engine.begin() as connection:
+                    self._scope(connection, job["owner_user_id"])
+                    self._finish_job(connection, job, "succeeded", None)
+                return
+            try:
+                self.storage.delete_object(derivative_id)
+                observed = self.storage.head_object(derivative_id)
+            except StorageUnavailable:
+                self._retry_or_fail(job, "deletion_failed")
+                return
+            if observed is not None:
+                self._retry_or_fail(job, "deletion_failed")
+                return
+            with self.engine.begin() as connection:
+                self._scope(connection, job["owner_user_id"])
+                self._finish_job(connection, job, "succeeded", None)
+            return
         with self.engine.begin() as connection:
             self._scope(connection, job["owner_user_id"])
             upload = (

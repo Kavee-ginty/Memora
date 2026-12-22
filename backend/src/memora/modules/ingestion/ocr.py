@@ -25,14 +25,53 @@ class TesseractOcrProvider:
         media_type: str,
         page_number: int,
     ) -> OcrResult:
-        del page_number
         if not shutil.which("tesseract"):
             return OcrResult(text="", confidence=0.0, is_handwritten=False, diagram_detected=False)
         suffix = ".png" if media_type == "image/png" else ".jpg"
+        image_bytes = payload
         if media_type == "application/pdf":
-            return OcrResult(text="", confidence=0.0, is_handwritten=False, diagram_detected=False)
+            if not shutil.which("pdftoppm"):
+                return OcrResult(
+                    text="", confidence=0.0, is_handwritten=False, diagram_detected=False
+                )
+            with tempfile.TemporaryDirectory() as tmpdir:
+                pdf_path = os.path.join(tmpdir, "page.pdf")
+                out_prefix = os.path.join(tmpdir, "page")
+                with open(pdf_path, "wb") as pdf_file:
+                    pdf_file.write(payload)
+                try:
+                    render = subprocess.run(
+                        [
+                            "pdftoppm",
+                            "-png",
+                            "-r",
+                            "150",
+                            "-f",
+                            str(page_number),
+                            "-l",
+                            str(page_number),
+                            "-singlefile",
+                            pdf_path,
+                            out_prefix,
+                        ],
+                        capture_output=True,
+                        timeout=self.timeout_seconds,
+                        check=False,
+                    )
+                except (OSError, subprocess.TimeoutExpired):
+                    return OcrResult(
+                        text="", confidence=0.0, is_handwritten=False, diagram_detected=False
+                    )
+                png_path = f"{out_prefix}.png"
+                if render.returncode != 0 or not os.path.exists(png_path):
+                    return OcrResult(
+                        text="", confidence=0.0, is_handwritten=False, diagram_detected=False
+                    )
+                with open(png_path, "rb") as img_file:
+                    image_bytes = img_file.read()
+                suffix = ".png"
         with tempfile.NamedTemporaryFile(suffix=suffix, delete=True) as tmp:
-            tmp.write(payload)
+            tmp.write(image_bytes)
             tmp.flush()
             try:
                 proc = subprocess.run(
