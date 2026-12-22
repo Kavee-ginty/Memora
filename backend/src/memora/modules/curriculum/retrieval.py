@@ -175,6 +175,17 @@ class Catalog:
                 scores[vid] = score
         return scores
 
+    def conflicting_versions(self, versions: set[UUID]) -> set[UUID]:
+        conflicts = set()
+        for edge in self.edges:
+            if (
+                edge["kind"] in ("contradicts", "misconception_about")
+                and edge["src"] in versions
+                and edge["dst"] in versions
+            ):
+                conflicts.update((edge["src"], edge["dst"]))
+        return conflicts
+
     def resolve(
         self,
         phrase: str,
@@ -190,7 +201,11 @@ class Catalog:
         exact = self.exact(phrase)
         if proposed and UUID(str(proposed[1])) not in exact:
             return Resolution(Status.REJECTED, "mismatched_pair", (), None)
-        scores = scores or {}
+        scores = {
+            vid: score
+            for vid, score in (scores or {}).items()
+            if vid in self.versions and isfinite(score) and -1.000001 <= score <= 1.000001
+        }
         ids = (exact | scores.keys()) & self.versions.keys()
         support = {v: [] for v in ids}
         conflicts = set()
@@ -229,7 +244,7 @@ class Catalog:
                 status, reason, tuple(ranked[:5]), DEFAULT_MODEL_KEY if scores else None
             )
 
-        if not ranked:
+        if not ranked or not normalize(phrase):
             return result(Status.VERIFY, "unsupported")
         first = ranked[0]
         if first.version_id in conflicts:

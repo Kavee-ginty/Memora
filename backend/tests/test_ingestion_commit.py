@@ -774,6 +774,29 @@ def test_graph_pause_cleared_with_update(commit_context, action):
         assert "workflow" not in payload
 
 
+def test_t36_rejects_substituted_approved_pair(commit_context):
+    ctx = commit_context
+    update_id, _ = _setup_verified_update(ctx)
+    with ctx["engine"].begin() as conn:
+        assert (
+            conn.execute(
+                text("""
+            UPDATE extraction_candidates x SET candidate_payload=x.candidate_payload || (
+                SELECT jsonb_build_object('concept_id',v.concept_id,'concept_version_id',v.id)
+                FROM concept_versions v
+                WHERE v.id<>(x.candidate_payload->>'concept_version_id')::uuid
+                  AND v.content_status='approved' LIMIT 1)
+            WHERE x.learning_update_id=:id AND x.candidate_type='concept'
+        """),
+                {"id": update_id},
+            ).rowcount
+            == 1
+        )
+    with pytest.raises(ApiError) as exc:
+        ctx["service"].commit(ctx["auth"], update_id, idempotency_key=str(uuid4()))
+    assert exc.value.status_code == 409
+
+
 def test_t36_rejects_mismatched_pair_at_commit(commit_context):
     ctx = commit_context
     update_id, _ = _setup_verified_update(ctx)

@@ -25,6 +25,8 @@ def test_incomplete_and_uncertain(catalog):
     scores = {a: 0.91, b: 0.3, c: 0.22}
     assert catalog.resolve("rate of displacement", scores=scores).winner.version_id == a
     assert catalog.resolve("Velocity", uncertain=True).winner is None
+    assert catalog.resolve("untrusted", scores=scores | {a: float("nan")}).winner is None
+    assert catalog.resolve(" ", scores=scores).winner is None
     for values in [
         None,
         {a: 0.94, b: 0.5},
@@ -112,3 +114,37 @@ def test_embedding_dotenv_pipeline(tmp_path, monkeypatch):
     with pytest.raises(EmbeddingConfigError):
         build_pipeline(Settings(_env_file=path))
     assert build_pipeline(Settings(_env_file=None))[1] is None
+
+
+def test_conflicting_semantic_matches_require_review_in_both_orders(catalog, monkeypatch):
+    from unittest.mock import MagicMock, Mock
+
+    from memora.modules.embeddings.client import DEFAULT_MODEL_KEY
+    from memora.modules.ingestion.extraction import ExtractedCandidate
+    from memora.worker.ingestion import IngestionWorker
+
+    a, b, c = catalog.versions
+    catalog.edges = [{"src": a, "dst": b, "kind": "contradicts", "id": uuid4()}]
+    worker = Mock(engine=MagicMock())
+    worker.embedding_client.model_key = DEFAULT_MODEL_KEY
+    worker.embedding_client.embed.side_effect = lambda q: q
+    monkeypatch.setattr(
+        catalog,
+        "similarities",
+        lambda conn, q: {
+            a: 0.95 if q == "first" else 0.1,
+            b: 0.95 if q == "second" else 0.1,
+            c: 0.2,
+        },
+    )
+    items = [
+        ExtractedCandidate("concept", {"title": q}, {"page": 1}, 0.99) for q in ("first", "second")
+    ]
+    for batch in (items, items[::-1]):
+        results = IngestionWorker._resolve(
+            worker, {"catalog": catalog, "update": {"user_id": uuid4()}}, batch
+        )
+        assert len(results) == 2
+        for item in results:
+            assert item.source_locator["mapping"]["reason"] == "contradiction"
+            assert "concept_id" not in item.payload

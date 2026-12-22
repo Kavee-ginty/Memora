@@ -800,8 +800,13 @@ class IngestionRepository:
             catalog = Catalog.load(connection, update)
             for candidate in candidates:
                 payload = candidate["candidate_payload"]
+                mapping = candidate["source_locator"].get("mapping")
                 if {"concept_id", "concept_version_id"} & payload.keys() and (
                     candidate["candidate_type"] != "concept"
+                    or (
+                        mapping is not None
+                        and mapping.get("version_id") != payload.get("concept_version_id")
+                    )
                     or not catalog.valid_pair(
                         payload.get("concept_id"), payload.get("concept_version_id")
                     )

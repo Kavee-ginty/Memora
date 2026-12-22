@@ -15,8 +15,9 @@ Use only its winner for automatic mapping. The candidate locator carries the
 policy, decision reason, model when used, score and supporting references.
 An uncertain but unique exact proposal may retain the pair pending explicit
 confirmation. Unsupported or conflicting proposals cannot silently add a
-curriculum link. Student corrections cannot supply IDs. The commit path loads
-the approved catalog again from the locked update.
+curriculum link. Student corrections cannot supply IDs. Contradictory matches within a batch require review regardless of proposal
+order. The commit path reloads the approved catalog from the locked update
+and checks that the selected version still matches the recorded locator.
 
 1. Match approved aliases and titles after case and whitespace normalization.
    Single-character symbols require context. A duplicate term can resolve only

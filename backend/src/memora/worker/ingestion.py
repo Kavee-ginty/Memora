@@ -420,12 +420,9 @@ class IngestionWorker:
                 "uncertain", False
             )
 
-        anchors = set()
-        for item in candidates:
-            if item.candidate_type == "concept" and not uncertain(item):
-                ids = catalog.exact(phrase(item))
-                if len(ids) == 1 and len(phrase(item)) > 1:
-                    anchors.update(ids)
+        # Collect the whole batch before checking conflicts. Otherwise a later
+        # semantic proposal cannot invalidate an earlier automatic mapping.
+        proposals = []
         results = []
         cache = {}
         for item in candidates:
@@ -468,6 +465,20 @@ class IngestionWorker:
                         cache[key] = catalog.similarities(conn, vector)
                 except (httpx.TransportError, OSError, ValueError):
                     client = None
+            proposals.append((item, payload, query, key, proposed))
+
+        anchors = set()
+        for item, _, query, _, _ in proposals:
+            if not uncertain(item) and len(normalize(query)) > 1:
+                direct = catalog.exact(query)
+                if len(direct) == 1:
+                    anchors.update(direct)
+
+        # Only unambiguous exact matches can disambiguate duplicate labels.
+        # All provisional matches, including semantic ones, can contradict.
+        decisions = []
+        matched = set(anchors)
+        for item, payload, query, key, proposed in proposals:
             resolution = catalog.resolve(
                 query,
                 scores=cache.get(key),
@@ -475,6 +486,15 @@ class IngestionWorker:
                 proposed=proposed,
                 uncertain=uncertain(item),
             )
+            if resolution.winner:
+                matched.add(resolution.winner.version_id)
+            decisions.append((item, payload, query, key, resolution))
+
+        conflicts = catalog.conflicting_versions(matched)
+        for item, payload, query, key, resolution in decisions:
+            locator = dict(item.source_locator)
+            if resolution.winner and resolution.winner.version_id in conflicts:
+                resolution = replace(resolution, status=Status.VERIFY, reason="contradiction")
             if resolution.status == Status.REJECTED:
                 raise GatewayRejected("Unverified curriculum reference")
             selected = resolution.winner
@@ -491,6 +511,8 @@ class IngestionWorker:
                     concept_version_id=str(selected.version_id),
                 )
             locator["mapping"] = resolution.evidence()
+            if selected:
+                locator["mapping"]["version_id"] = str(selected.version_id)
             results.append(replace(item, payload=payload, source_locator=locator))
         return results
 
