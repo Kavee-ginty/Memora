@@ -3,11 +3,52 @@
 from __future__ import annotations
 
 import os
-import shutil
+import signal
 import subprocess
-import tempfile
+import threading
+from contextlib import suppress
 
 from memora.modules.ingestion.parsing import OcrProvider, OcrResult, UnavailableOcrProvider
+
+
+def bounded_command(args, payload, timeout, limit, *, env=None):
+    """Drain at most limit + 1 bytes while feeding stdin. Kill on timeout or overflow."""
+    with subprocess.Popen(
+        args,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        env=env,
+        start_new_session=os.name == "posix" and env is not None,
+    ) as proc:
+
+        def stop():
+            with suppress(ProcessLookupError):
+                if os.name == "posix" and env is not None:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
+
+        def send():
+            with suppress(BrokenPipeError, OSError), proc.stdin:
+                proc.stdin.write(payload)
+
+        timer = threading.Timer(timeout, stop)
+        writer = threading.Thread(target=send)
+        timer.start()
+        writer.start()
+        try:
+            output = proc.stdout.read(limit + 1)
+            if len(output) > limit:
+                raise ValueError("Decoder output limit exceeded")
+            if proc.wait() != 0:
+                raise ValueError("Decoder process failed")
+            return output
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                stop()
+            writer.join()
 
 
 class TesseractOcrProvider:
@@ -25,69 +66,41 @@ class TesseractOcrProvider:
         media_type: str,
         page_number: int,
     ) -> OcrResult:
-        if not shutil.which("tesseract"):
-            return OcrResult(text="", confidence=0.0, is_handwritten=False, diagram_detected=False)
-        suffix = ".png" if media_type == "image/png" else ".jpg"
-        image_bytes = payload
-        if media_type == "application/pdf":
-            if not shutil.which("pdftoppm"):
-                return OcrResult(
-                    text="", confidence=0.0, is_handwritten=False, diagram_detected=False
+        from memora.modules.ingestion.parsing import DocumentParsingError
+
+        try:
+            if media_type == "application/pdf":
+                payload = bounded_command(
+                    [
+                        "pdftoppm",
+                        "-png",
+                        "-scale-to",
+                        "2400",
+                        "-f",
+                        str(page_number),
+                        "-l",
+                        str(page_number),
+                        "-singlefile",
+                        "-",
+                    ],
+                    payload,
+                    self.timeout_seconds,
+                    20 * 1024 * 1024,
                 )
-            with tempfile.TemporaryDirectory() as tmpdir:
-                pdf_path = os.path.join(tmpdir, "page.pdf")
-                out_prefix = os.path.join(tmpdir, "page")
-                with open(pdf_path, "wb") as pdf_file:
-                    pdf_file.write(payload)
-                try:
-                    render = subprocess.run(
-                        [
-                            "pdftoppm",
-                            "-png",
-                            "-r",
-                            "150",
-                            "-f",
-                            str(page_number),
-                            "-l",
-                            str(page_number),
-                            "-singlefile",
-                            pdf_path,
-                            out_prefix,
-                        ],
-                        capture_output=True,
-                        timeout=self.timeout_seconds,
-                        check=False,
-                    )
-                except (OSError, subprocess.TimeoutExpired):
-                    return OcrResult(
-                        text="", confidence=0.0, is_handwritten=False, diagram_detected=False
-                    )
-                png_path = f"{out_prefix}.png"
-                if render.returncode != 0 or not os.path.exists(png_path):
-                    return OcrResult(
-                        text="", confidence=0.0, is_handwritten=False, diagram_detected=False
-                    )
-                with open(png_path, "rb") as img_file:
-                    image_bytes = img_file.read()
-                suffix = ".png"
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=True) as tmp:
-            tmp.write(image_bytes)
-            tmp.flush()
-            try:
-                proc = subprocess.run(
-                    ["tesseract", tmp.name, "stdout", "--oem", "1"],
-                    capture_output=True,
-                    text=True,
-                    timeout=self.timeout_seconds,
-                    check=False,
+            text = (
+                bounded_command(
+                    ["tesseract", "stdin", "stdout", "--oem", "1"],
+                    payload,
+                    self.timeout_seconds,
+                    128 * 1024,
                 )
-            except (OSError, subprocess.TimeoutExpired):
-                return OcrResult(
-                    text="", confidence=0.0, is_handwritten=False, diagram_detected=False
-                )
-        if proc.returncode != 0:
-            return OcrResult(text="", confidence=0.0, is_handwritten=False, diagram_detected=False)
-        text = proc.stdout.strip()
+                .decode("utf-8")
+                .strip()
+            )
+        except (OSError, ValueError) as exc:
+            raise DocumentParsingError(
+                422, "validation_failed", "OCR failed safely.", "correct_input"
+            ) from exc
         return OcrResult(
             text=text,
             confidence=0.72 if text else 0.0,

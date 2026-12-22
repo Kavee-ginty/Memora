@@ -45,11 +45,11 @@ from memora.modules.ingestion.parsing import (
     DocumentParsingError,
     OcrProvider,
     ScannerUnavailableError,
-    parse_document,
+    parse_document_isolated,
 )
 from memora.modules.ingestion.service import ManualTextProtector
 from memora.modules.ingestion.storage import ObjectStorage, StorageUnavailable, build_object_storage
-from memora.modules.ingestion.validation import validate_upload_bytes
+from memora.modules.ingestion.validation import validate_upload_envelope
 from memora.worker.workflows import Step, run_ingestion
 
 logger = logging.getLogger(__name__)
@@ -404,24 +404,20 @@ class IngestionWorker:
                 if observed.byte_size > self.settings.upload_max_bytes:
                     return [], "payload_too_large"
                 file_bytes = self.storage.get_object(upload["object_key"])
-                validate_upload_bytes(
-                    require_screening=(
-                        self.settings.environment in {"staging", "production"}
-                        and self.scanner is None
-                    ),
+                validate_upload_envelope(
                     payload=file_bytes,
                     declared_name=upload["declared_name"],
                     declared_media_type=upload["declared_media_type"],
                     maximum=self.settings.upload_max_bytes,
                     expected_sha256=upload["content_sha256"] or "",
                 )
-                parsed = parse_document(
+                parsed = parse_document_isolated(
                     payload=file_bytes,
                     declared_media_type=upload["declared_media_type"],
                     scanner=self.scanner,
                     require_scanner=self.settings.environment in {"staging", "production"},
                     ocr_provider=self.ocr_provider,
-                    derivative_deleter=self._delete_derivative,
+                    derivative_deleter=self.derivative_deleter,
                     strict_eof=self.settings.environment in {"staging", "production"},
                 )
                 failed_dids = [
@@ -437,18 +433,17 @@ class IngestionWorker:
                         resource_id=update["id"],
                     )
                 page_chunks = []
-                for p in parsed.pages:
-                    if not p.text:
-                        continue
-                    flags = []
-                    if getattr(p, "ocr_used", False):
-                        flags.append("ocr")
-                    if getattr(p, "uncertain", False):
-                        flags.append("uncertain")
-                    if getattr(p, "is_handwritten", False):
-                        flags.append("handwritten")
-                    suffix = f", {', '.join(flags)}" if flags else ""
-                    page_chunks.append(f"[page {p.page_number}{suffix}] {p.text}")
+                for page in parsed.pages:
+                    for region in page.regions:
+                        locator = region.locator
+                        reasons = ",".join(region.uncertainty_reasons)
+                        page_chunks.append(
+                            f"[page {locator.page} region={locator.region_id} "
+                            f"type={region.region_type.value} "
+                            f"chars={locator.char_start}-{locator.char_end} "
+                            f"ocr={page.is_scanned} uncertain={region.uncertain} "
+                            f"confidence={region.confidence} reasons={reasons}] {region.text}"
+                        )
                 parsed_text = "\n\n".join(page_chunks).strip()
                 if parsed_text:
                     parsed_by_key[upload["object_key"]] = parsed_text
@@ -730,6 +725,14 @@ class IngestionWorker:
         if isinstance(payload, dict) and payload.get("kind") == "derivative_cleanup":
             derivative_id = str(payload.get("derivative_id") or "").strip()
             if not derivative_id:
+                with self.engine.begin() as connection:
+                    self._scope(connection, job["owner_user_id"])
+                    self._finish_job(connection, job, "succeeded", None)
+                return
+            if self.derivative_deleter is not None:
+                if not self.derivative_deleter(derivative_id):
+                    self._retry_or_fail(job, "deletion_failed")
+                    return
                 with self.engine.begin() as connection:
                     self._scope(connection, job["owner_user_id"])
                     self._finish_job(connection, job, "succeeded", None)

@@ -449,3 +449,74 @@ def test_parse_document_isolated_runs_in_subprocess() -> None:
     with pytest.raises(DocumentParsingError) as exc_info:
         parse_document(payload=_make_pdf(["hello"]), expired=True)
     assert exc_info.value.status_code == 410
+
+
+def test_pipe_limits_and_restart(tmp_path, monkeypatch):
+    import sys
+
+    from memora.modules.ingestion.ocr import bounded_command
+    from memora.modules.ingestion.parsing import parse_document_isolated
+
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ValueError):
+        bounded_command([sys.executable, "-c", "print('X'*4096)"], b"", 3, 32)
+    with pytest.raises(DocumentParsingError):
+        parse_document_isolated(payload=_make_pdf(["timeout"]), timeout_seconds=0.001)
+    with pytest.raises(DocumentParsingError):
+        parse_document_isolated(payload=_make_pdf(["bad"], truncated=True))
+    recovered = parse_document_isolated(payload=_make_pdf(["force"]))
+    assert recovered.cleanup_records[0].reason == "decoder_exited"
+    assert recovered.cleanup_records[0].deleted
+    assert not list(tmp_path.iterdir())
+
+
+def test_worker_mixed_scanned_handwriting(tmp_path, monkeypatch):
+    import hashlib
+    import os
+    from types import SimpleNamespace
+
+    from memora.modules.ingestion.ocr import TesseractOcrProvider
+    from memora.worker.ingestion import IngestionWorker
+
+    if os.name != "posix":
+        pytest.skip("POSIX fixture executables")
+    for name, reply in [("pdftoppm", "image"), ("tesseract", "Handwritten force")]:
+        path = tmp_path / name
+        path.write_text(f"#!/bin/sh\ncat >/dev/null\necho '{reply}'\n")
+        path.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
+    pdf = _make_pdf(["Velocity", ""])
+    captured = []
+
+    def extract(**kw):
+        captured.append(kw["manual_text"])
+        return []
+
+    worker = IngestionWorker(
+        engine=None,
+        settings=SimpleNamespace(environment="production", upload_max_bytes=1000000),
+        storage=SimpleNamespace(
+            head_object=lambda _: SimpleNamespace(byte_size=len(pdf)), get_object=lambda _: pdf
+        ),
+        extractor=SimpleNamespace(supports_files=True, extract=extract),
+        scanner=lambda *_: None,
+        ocr_provider=TesseractOcrProvider(),
+    )
+    context = {
+        "update": {"id": "synthetic", "manual_text_ciphertext": None},
+        "aliases": [],
+        "uploads": [
+            {
+                "object_key": "synthetic",
+                "declared_name": "notes.pdf",
+                "declared_media_type": "application/pdf",
+                "content_sha256": hashlib.sha256(pdf).hexdigest(),
+            }
+        ],
+    }
+    assert worker._extract_candidates(context) == ([], None)
+    assert "page 1 region=p1_r1" in captured[0]
+    assert "page 2 region=p2_r1 type=handwritten" in captured[0]
+    assert "ocr=True uncertain=True" in captured[0]
+    assert "handwritten_region" in captured[0]
+    assert not worker._pending_derivatives

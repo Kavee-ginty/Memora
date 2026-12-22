@@ -60,3 +60,21 @@ The parser guarantees that unsafe, corrupt, truncated, or over-limit PDFs and im
 - **Tests added**:
   - `test_scanned_pdf_boundary_stays_within_derivative_cap[20]` and `[30]`
   - `test_worker_enforces_scanner_forwards_parsed_text_and_retries_cleanup` (guarded with `pytest.importorskip("langchain_core")` for minimal local venvs; runs in CI)
+
+## Worker isolation and cleanup verification
+
+The worker checks the upload envelope and scanner before starting a single-use
+decoder. Linux applies address-space, core and file-size limits. The parent
+bounds elapsed time and pipe output. Poppler renders one page at a time with a
+2400-pixel long edge. Tesseract receives bytes over stdin. Set
+`MEMORA_OCR_PROVIDER=tesseract` to use the bundled binaries. The default path
+creates no derivative objects or named files. The OS closes anonymous pipes
+on failure or exit. A logical locator ID is never a blob deletion target on
+this path. Source upload expiry and deletion still use the storage worker.
+
+Synthetic checks at review time passed all 17 cases on Linux with
+`python -m pytest tests/test_document_parsing.py -o addopts= -q`. These include
+mixed native and OCR regions, a forced timeout, malformed input, output overflow
+and fresh-process recovery. On Windows the same command passed 16 tests and
+skipped the POSIX fixture. A separate synthetic image-only PDF passed local
+Poppler and Tesseract extraction. Windows lacks the POSIX resource limits.
