@@ -3,7 +3,7 @@
 Security rules:
 - Strictly private authenticated endpoint; public fallback is disabled.
 - Enforce exact 2048 finite float dimensions on every returned vector.
-- Send zero-retention headers so requests/vectors are not retained server-side.
+- Require the approved ZDR route when using OpenRouter.
 - Bound private fragment length before transmission.
 - Never log raw input text, vectors, or bearer tokens.
 """
@@ -142,6 +142,12 @@ class PrivateNemotronEmbeddingClient:
         if host not in {h.lower() for h in allowed_hosts}:
             raise EmbeddingConfigError("Embedding endpoint host is not in the approved allowlist.")
 
+        self._router = host == "openrouter.ai"
+        if self._router and (
+            endpoint_url.rstrip("/") != "https://openrouter.ai/api/v1/embeddings"
+            or model_key != DEFAULT_MODEL_KEY
+        ):
+            raise EmbeddingConfigError("Unapproved OpenRouter embedding route.")
         self._endpoint_url = endpoint_url.rstrip("/")
         self._api_token = api_token
         self._transport = transport or HttpxEmbeddingTransport()
@@ -164,6 +170,13 @@ class PrivateNemotronEmbeddingClient:
             "input": bounded,
             "dimensions": EMBEDDING_DIMENSIONS,
         }
+        if self._router:
+            body["provider"] = {
+                "only": ["azure"],
+                "allow_fallbacks": False,
+                "data_collection": "deny",
+                "zdr": True,
+            }
         status, payload = self._transport.post(
             self._endpoint_url,
             headers=headers,
@@ -177,6 +190,8 @@ class PrivateNemotronEmbeddingClient:
                 f"Private embedding service returned unexpected status {status}."
             )
 
+        if self._router and payload.get("provider") != "Azure":
+            raise EmbeddingAccessError("Unverified OpenRouter embedding provider.")
         returned_model = payload.get("model")
         accepted_models = {self.model_key}
         if "/" in self.model_key:

@@ -31,6 +31,7 @@ class _StubTransport:
         vector: list[float] | None = None,
         model: str | None = DEFAULT_MODEL_KEY,
     ) -> None:
+        self.provider = "Azure"
         self.status = status
         self.vector = vector if vector is not None else [0.01] * EMBEDDING_DIMENSIONS
         self.model = model
@@ -48,6 +49,7 @@ class _StubTransport:
         body: dict[str, Any] = {"data": [{"embedding": self.vector}]}
         if self.model is not None:
             body["model"] = self.model
+        body["provider"] = self.provider
         return self.status, body
 
 
@@ -413,6 +415,15 @@ def test_rejects_unapproved_routes_and_accepts_allowlisted_openrouter() -> None:
     assert len(vec) == EMBEDDING_DIMENSIONS
     assert or_transport.calls[0]["headers"]["X-No-Retention"] == "true"
     assert or_transport.calls[0]["headers"]["X-Data-Retention"] == "none"
+    assert or_transport.calls[0]["body"]["provider"] == {
+        "only": ["azure"],
+        "data_collection": "deny",
+        "zdr": True,
+        "allow_fallbacks": False,
+    }
+    or_transport.provider = "other"
+    with pytest.raises(EmbeddingAccessError):
+        or_client.embed("Synthetic")
 
 
 def test_version_revoked_during_embedding_call_is_not_published() -> None:
@@ -534,3 +545,33 @@ def test_load_authoritative_items_covers_concepts_claims_and_questions() -> None
         EmbeddingTarget.QUESTION,
     ]
     assert [i.entity_id for i in items] == [c_id, cl_id, q_id]
+
+
+def test_worker_retries_without_blocking_ingestion():
+    from unittest.mock import Mock
+
+    import httpx
+
+    from memora.modules.embeddings.client import EmbeddingValidationError
+    from memora.worker.main import build_cycle_callback
+
+    ingestion = Mock()
+    ingestion.run_once.return_value = False
+    embedding = Mock()
+    embedding.run_once.side_effect = [
+        EmbeddingValidationError("503"),
+        httpx.ReadTimeout("timeout"),
+        Mock(indexed=1),
+    ]
+    now = 0
+    cycle = build_cycle_callback(ingestion, embedding, lambda: now)
+    assert not cycle()
+    assert not cycle()
+    now = 1
+    assert not cycle()
+    now = 2
+    assert not cycle()
+    now = 3
+    assert cycle()
+    assert embedding.run_once.call_count == 3
+    assert ingestion.run_once.call_count == 5

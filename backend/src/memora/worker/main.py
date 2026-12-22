@@ -342,6 +342,44 @@ def build_worker_engine() -> Engine:
     return database_engine(database_url)
 
 
+def build_cycle_callback(ingestion_worker, embedding_worker, clock=time.monotonic):
+    """Keep ingestion available during outages without sleeping in the shared loop."""
+    import httpx
+
+    from memora.modules.embeddings.client import (
+        EmbeddingAccessError,
+        EmbeddingModelMismatchError,
+        EmbeddingValidationError,
+    )
+
+    retry_at = 0.0
+    delay = 1.0
+
+    def cycle():
+        nonlocal retry_at, delay
+        worked = bool(ingestion_worker.run_once())
+        if embedding_worker is None or clock() < retry_at:
+            return worked
+        try:
+            report = embedding_worker.run_once()
+        except (
+            httpx.TransportError,
+            TimeoutError,
+            ConnectionError,
+            EmbeddingAccessError,
+            EmbeddingModelMismatchError,
+            EmbeddingValidationError,
+        ):
+            retry_at = clock() + delay
+            logger.warning("Embedding cycle deferred for %s seconds", delay)
+            delay = min(60.0, delay * 2)
+            return worked
+        delay = 1.0
+        return worked or report.indexed > 0
+
+    return cycle
+
+
 def main() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
@@ -356,12 +394,7 @@ def main() -> None:
 
         embedding_worker = build_embedding_worker(ingestion_worker.engine)
 
-    def _cycle_callback() -> bool:
-        worked = bool(ingestion_worker.run_once())
-        if embedding_worker is not None:
-            report = embedding_worker.run_once()
-            worked = worked or report.indexed > 0
-        return worked
+    _cycle_callback = build_cycle_callback(ingestion_worker, embedding_worker)
 
     from memora.core.export import monitoring
 

@@ -58,7 +58,7 @@ class VectorIndexStore(Protocol):
         model_key: str,
         embedding: list[float],
         digest: str,
-    ) -> None:
+    ) -> bool | None:
         pass
 
     def delete_vector(
@@ -134,13 +134,16 @@ def index_items(
             )
             excluded += 1
             continue
-        store.upsert_vector(
+        published = store.upsert_vector(
             target=item.target,
             entity_id=item.entity_id,
             model_key=client.model_key,
             embedding=vector,
             digest=digest,
         )
+        if published is False:
+            excluded += 1
+            continue
         indexed += 1
 
     return IndexCoverageReport(

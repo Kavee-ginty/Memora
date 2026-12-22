@@ -1455,3 +1455,92 @@ def test_t24_physics_pilot_envelopes_import_as_expert_self_review(database: Engi
             assert row["validation_status"] == "approved"
             assert row["trust_label"] == "Expert verified"
             assert row["prompt"] == envelope["question"]["prompt"]
+
+
+def test_embedding_publication_and_retirement(database):
+    """Use real pgvector writes with a synthetic provider and competing SQL session."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from types import SimpleNamespace
+
+    from sqlalchemy import event
+
+    from memora.modules.embeddings.client import DEFAULT_MODEL_KEY, bound_fragment, content_hash
+    from memora.modules.embeddings.indexer import EmbeddingTarget, index_items
+    from memora.modules.embeddings.postgres_store import PostgresVectorIndexStore
+    from memora.worker.embeddings import load_authoritative_items
+
+    code = "synthetic-" + uuid4().hex[:12]
+    import_question(database, question_bundle(question_code=code))
+    with database.connect() as conn:
+        qid = conn.scalar(
+            text("SELECT id FROM questions WHERE question_code=:code"), {"code": code}
+        )
+        version = conn.scalar(
+            text("SELECT id FROM question_versions WHERE question_id=:id"), {"id": qid}
+        )
+    items = load_authoritative_items(database)
+    selected = [
+        next(
+            i
+            for i in items
+            if i.target == target
+            and i.is_approved
+            and (target != EmbeddingTarget.QUESTION or i.entity_id == version)
+        )
+        for target in EmbeddingTarget
+    ]
+    store = PostgresVectorIndexStore(database)
+    key = DEFAULT_MODEL_KEY + "-fixture-" + code
+    client = SimpleNamespace(model_key=key, embed=lambda _: [0.01] * 2048)
+
+    def run():
+        return index_items(selected, client=client, store=store)
+
+    assert run().indexed == 3
+    assert run().skipped_unchanged == 3
+    with database.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE question_embeddings SET content_hash='old' "
+                "WHERE question_version_id=:id AND model_key=:key"
+            ),
+            {"id": version, "key": key},
+        )
+    client.embed = lambda _: (_ for _ in ()).throw(TimeoutError())
+    with pytest.raises(TimeoutError):
+        run()
+    client.embed = lambda _: [0.02] * 2048
+    assert run().indexed == 1
+    question = next(i for i in selected if i.entity_id == version)
+    started = Event()
+
+    def observe(conn, cursor, statement, params, context, many):
+        if "FOR SHARE OF qv" in statement:
+            started.set()
+
+    event.listen(database, "before_cursor_execute", observe)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with database.begin() as conn:
+                conn.execute(
+                    text("UPDATE questions SET status='retired' WHERE id=:id"), {"id": qid}
+                )
+                publishing = pool.submit(
+                    store.upsert_vector,
+                    target=question.target,
+                    entity_id=version,
+                    model_key=key,
+                    embedding=[0.03] * 2048,
+                    digest=content_hash(bound_fragment(question.text)),
+                )
+                assert started.wait(5)
+                assert not publishing.done()
+            assert publishing.result(timeout=5) is False
+        assert (
+            store.get_content_hash(target=question.target, entity_id=version, model_key=key) is None
+        )
+    finally:
+        event.remove(database, "before_cursor_execute", observe)
+        for item in selected:
+            store.delete_vector(target=item.target, entity_id=item.entity_id, model_key=key)
