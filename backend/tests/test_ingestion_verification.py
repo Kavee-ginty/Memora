@@ -185,7 +185,7 @@ def test_list_candidates_pagination_and_confidence_bands(
     candidates = [
         ExtractedCandidate(
             candidate_type="concept",
-            payload={"title": "High Confidence Concept"},
+            payload={"title": "Velocity"},
             source_locator={"kind": "text_range", "start": 0, "end": 10},
             confidence=0.90,
         ),
@@ -220,7 +220,7 @@ def test_list_candidates_pagination_and_confidence_bands(
     assert len(all_items) == 3
     by_title = {c.display_title: c for c in all_items}
 
-    high_c = by_title["High Confidence Concept"]
+    high_c = by_title["Velocity"]
     assert high_c.confidence_band == "high"
     assert high_c.requires_verification is False
     assert high_c.status == "accepted"

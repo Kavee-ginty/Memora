@@ -52,14 +52,15 @@ class FakeFileProvider:
         aliases: list[dict[str, Any]],
     ) -> list[ExtractedCandidate]:
         assert file_bytes is not None
+        acceleration = next(a for a in aliases if a["title"] == "Acceleration")
         return [
             ExtractedCandidate(
                 candidate_type="concept",
                 payload={
                     "schema_version": "1",
                     "title": "Acceleration",
-                    "concept_id": aliases[0]["concept_id"],
-                    "concept_version_id": aliases[0]["concept_version_id"],
+                    "concept_id": acceleration["concept_id"],
+                    "concept_version_id": acceleration["concept_version_id"],
                 },
                 source_locator={"schema_version": "1", "kind": "page", "page": 1},
                 confidence=0.5,

@@ -380,20 +380,25 @@ def build_cycle_callback(ingestion_worker, embedding_worker, clock=time.monotoni
     return cycle
 
 
-def main() -> None:
-    settings = get_settings()
-    configure_logging(settings.log_level)
+def build_pipeline(settings):
     ingestion_worker = build_worker(settings)
     embedding_worker = None
     if (
-        os.environ.get("MEMORA_EMBEDDING_ENDPOINT_URL", "").strip()
-        and os.environ.get("MEMORA_EMBEDDING_API_TOKEN", "").strip()
-        and os.environ.get("MEMORA_EMBEDDING_ALLOWED_HOSTS", "").strip()
+        settings.embedding_endpoint_url.strip()
+        or settings.embedding_api_token
+        or settings.embedding_allowed_hosts.strip()
     ):
         from memora.worker.embeddings import build_embedding_worker
 
-        embedding_worker = build_embedding_worker(ingestion_worker.engine)
+        embedding_worker = build_embedding_worker(ingestion_worker.engine, settings)
+        ingestion_worker.embedding_client = embedding_worker.client
+    return ingestion_worker, embedding_worker
 
+
+def main() -> None:
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    ingestion_worker, embedding_worker = build_pipeline(settings)
     _cycle_callback = build_cycle_callback(ingestion_worker, embedding_worker)
 
     from memora.core.export import monitoring

@@ -878,14 +878,14 @@ def test_confidence_boundary_and_verification_request_creation(
     # 0.85 is auto-accepted (no verification request)
     high_candidate = ExtractedCandidate(
         candidate_type="concept",
-        payload={"title": "High Confidence Concept"},
+        payload={"title": "Velocity"},
         source_locator={"kind": "text_range", "start": 0, "end": 5},
         confidence=0.85,
     )
     # 0.84 requires verification (creates verification request)
     low_candidate = ExtractedCandidate(
         candidate_type="concept",
-        payload={"title": "Low Confidence Concept"},
+        payload={"title": "Acceleration"},
         source_locator={"kind": "text_range", "start": 6, "end": 12},
         confidence=0.84,
     )
@@ -904,8 +904,8 @@ def test_confidence_boundary_and_verification_request_creation(
     candidates = service.candidates(auth, update.id, cursor=None, limit=20)
     assert len(candidates.items) == 2
 
-    high_item = next(c for c in candidates.items if c.display_title == "High Confidence Concept")
-    low_item = next(c for c in candidates.items if c.display_title == "Low Confidence Concept")
+    high_item = next(c for c in candidates.items if c.display_title == "Velocity")
+    low_item = next(c for c in candidates.items if c.display_title == "Acceleration")
 
     assert high_item.confidence == 0.85
     assert high_item.requires_verification is False
@@ -1647,3 +1647,168 @@ def test_graph_extraction_checkpoint(worker_context, monkeypatch, failure):
             )
             == 1
         )
+
+
+def test_t36_worker_fails_closed_on_outage_and_high_confidence_unknown(worker_context):
+    from unittest.mock import Mock
+
+    from memora.modules.embeddings.client import DEFAULT_MODEL_KEY
+
+    ctx = worker_context
+    update = ctx["service"].create(
+        ctx["auth"],
+        CreateLearningUpdateRequest(
+            subject_id=PHYSICS_SUBJECT_ID,
+            input_type="manual_text",
+            learned_at=datetime.now(UTC),
+            client_operation_id=uuid4(),
+            manual_text="Synthetic update with Velocity and unknown terms.",
+        ),
+        idempotency_key=str(uuid4()),
+    )
+    worker = ctx["worker"]
+    worker.embedding_client = Mock(model_key=DEFAULT_MODEL_KEY)
+    worker.embedding_client.embed.side_effect = TimeoutError()
+    worker.extractor = FixedExtractionProvider(
+        [
+            ExtractedCandidate(
+                "concept", {"title": title}, {"kind": "text_range", "start": 0, "end": 4}, 0.99
+            )
+            for title in ["Velocity", "opaque description", "another description"]
+        ]
+    )
+    assert worker.run_once()
+    worker.embedding_client.embed.assert_called_once()
+    items = ctx["service"].candidates(ctx["auth"], update.id, cursor=None, limit=10).items
+    assert len(items) == 3
+    for item in items:
+        exact = item.display_title == "Velocity"
+        assert item.requires_verification is not exact
+        assert item.status == ("accepted" if exact else "needs_verification")
+        assert item.source_locator["mapping"]["reason"] == ("exact" if exact else "unsupported")
+
+
+def test_t36_owner_curriculum_and_stale_vector(worker_context):
+    from memora.modules.curriculum.retrieval import Catalog
+    from memora.modules.embeddings.client import DEFAULT_MODEL_KEY
+
+    ctx = worker_context
+    update = ctx["service"].create(
+        ctx["auth"],
+        CreateLearningUpdateRequest(
+            subject_id=PHYSICS_SUBJECT_ID,
+            input_type="manual_text",
+            learned_at=datetime.now(UTC),
+            client_operation_id=uuid4(),
+            manual_text="Synthetic velocity.",
+        ),
+        idempotency_key=str(uuid4()),
+    )
+    with ctx["engine"].connect() as conn:
+        row = dict(
+            conn.execute(text("SELECT * FROM learning_updates WHERE id=:id"), {"id": update.id})
+            .mappings()
+            .one()
+        )
+        other = uuid4()
+        assert (
+            conn.scalar(
+                text("SELECT memora_ingestion_context(:id,:owner)"),
+                {"id": update.id, "owner": other},
+            )
+            is None
+        )
+        assert not ctx["worker"]._can_embed(row | {"user_id": other})
+        other_curriculum = conn.scalar(
+            text("""
+            INSERT INTO curriculum_versions
+                (subject_id,authority,edition_code,language_medium,status)
+            VALUES (:subject,'synthetic',:code,'en','approved') RETURNING id
+        """),
+            {"subject": row["subject_id"], "code": str(uuid4())},
+        )
+        assert not Catalog.load(conn, row | {"curriculum_version_id": other_curriculum}).versions
+        assert not Catalog.load(conn, row | {"subject_id": uuid4()}).versions
+        catalog = Catalog.load(conn, row)
+        vid = catalog.resolve("velocity").winner.version_id
+        vector = [0.01] * 2048
+        conn.execute(
+            text("""
+            INSERT INTO concept_embeddings(concept_version_id,model_key,embedding,content_hash)
+            VALUES (:id,:model,CAST(:vec AS vector),'stale')
+            ON CONFLICT(concept_version_id,model_key) DO UPDATE SET content_hash='stale'
+            """),
+            {"id": vid, "vec": str(vector), "model": DEFAULT_MODEL_KEY},
+        )
+        assert vid not in catalog.similarities(conn, vector)
+        from memora.modules.embeddings.client import bound_fragment, content_hash
+
+        for version, source in catalog.versions.items():
+            candidate = [0.0] * 2048
+            candidate[int(version != vid)] = 1.0
+            digest = content_hash(bound_fragment(f"{source['title']}: {source['definition']}"))
+            conn.execute(
+                text("""
+                INSERT INTO concept_embeddings(concept_version_id,model_key,embedding,content_hash)
+                VALUES (:id,:model,CAST(:vec AS vector),:digest)
+                ON CONFLICT(concept_version_id,model_key) DO UPDATE
+                SET content_hash=EXCLUDED.content_hash,embedding=EXCLUDED.embedding
+            """),
+                {
+                    "id": version,
+                    "vec": str(candidate),
+                    "model": DEFAULT_MODEL_KEY,
+                    "digest": digest,
+                },
+            )
+        scores = catalog.similarities(conn, [1.0] + [0.0] * 2047)
+        result = catalog.resolve("change of position per second", scores=scores)
+        assert result.winner.version_id == vid
+        assert result.reason == "semantic"
+        conn.execute(
+            text(
+                "UPDATE concept_embeddings SET model_key='old-synthetic' "
+                "WHERE concept_version_id=:id AND model_key=:model"
+            ),
+            {"id": vid, "model": DEFAULT_MODEL_KEY},
+        )
+        assert vid not in catalog.similarities(conn, vector)
+        conn.execute(
+            text("UPDATE concepts SET status='retired' WHERE id=:id"),
+            {"id": catalog.versions[vid]["concept_id"]},
+        )
+        assert vid not in Catalog.load(conn, row).versions
+
+
+def test_t36_worker_rejects_wrong_identity_and_uncertain_evidence(worker_context):
+    from dataclasses import replace
+
+    from memora.core.model_gateway import GatewayRejected
+    from memora.modules.curriculum.retrieval import Catalog
+
+    worker = worker_context["worker"]
+    with worker.engine.connect() as conn:
+        scope = {
+            "subject_id": PHYSICS_SUBJECT_ID,
+            "curriculum_version_id": conn.scalar(
+                text(
+                    "SELECT id FROM curriculum_versions WHERE subject_id=:id AND status='approved'"
+                ),
+                {"id": PHYSICS_SUBJECT_ID},
+            ),
+        }
+        catalog = Catalog.load(conn, scope)
+    ctx = {"catalog": catalog, "update": scope}
+    item = ExtractedCandidate(
+        "concept", {"title": "Velocity"}, {"page": 1, "uncertain": True}, 0.99
+    )
+    uncertain = worker._resolve(ctx, [item])[0]
+    assert uncertain.source_locator["mapping"]["status"] == "requires_verification"
+    other = catalog.resolve("Acceleration").winner
+    for concept, version in [(uuid4(), uuid4()), other.pair]:
+        bad = replace(
+            item,
+            payload={"title": "Velocity", "concept_id": concept, "concept_version_id": version},
+        )
+        with pytest.raises(GatewayRejected):
+            worker._resolve(ctx, [bad])
