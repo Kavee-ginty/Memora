@@ -492,13 +492,13 @@ def test_confidence_boundary_at_point_85(hunt_context: dict[str, Any]) -> None:
 
     boundary_candidate = ExtractedCandidate(
         candidate_type="concept",
-        payload={"title": "Exact Boundary Concept"},
+        payload={"title": "Velocity"},
         source_locator={"page": 1},
         confidence=0.85,
     )
     sub_boundary_candidate = ExtractedCandidate(
         candidate_type="concept",
-        payload={"title": "Sub Boundary Concept"},
+        payload={"title": "Acceleration"},
         source_locator={"page": 1},
         confidence=0.849,
     )
@@ -514,12 +514,12 @@ def test_confidence_boundary_at_point_85(hunt_context: dict[str, Any]) -> None:
     page = service.candidates(auth, created.id, cursor=None, limit=20)
     items = {c.display_title: c for c in page.items}
 
-    exact_item = items["Exact Boundary Concept"]
+    exact_item = items["Velocity"]
     assert exact_item.confidence_band == "high"
     assert exact_item.requires_verification is False
     assert exact_item.status == "accepted"
 
-    sub_item = items["Sub Boundary Concept"]
+    sub_item = items["Acceleration"]
     assert sub_item.confidence_band == "medium"
     assert sub_item.requires_verification is True
     assert sub_item.status == "needs_verification"
@@ -546,7 +546,7 @@ def test_reconciler_does_not_expire_committed_knowledge(
 
     cand = ExtractedCandidate(
         candidate_type="concept",
-        payload={"title": "Approved Law"},
+        payload={"title": "Newton's First Law"},
         source_locator={"page": 1},
         confidence=0.95,
     )

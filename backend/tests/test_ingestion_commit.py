@@ -772,3 +772,26 @@ def test_graph_pause_cleared_with_update(commit_context, action):
             text("SELECT payload FROM background_jobs WHERE resource_id=:id"), {"id": update_id}
         ).scalar_one()
         assert "workflow" not in payload
+
+
+def test_t36_rejects_mismatched_pair_at_commit(commit_context):
+    ctx = commit_context
+    update_id, _ = _setup_verified_update(ctx)
+    with ctx["engine"].begin() as conn:
+        conn.execute(
+            text("""
+            UPDATE extraction_candidates
+            SET candidate_payload=jsonb_set(candidate_payload,'{concept_id}',
+                                            to_jsonb(gen_random_uuid()))
+            WHERE learning_update_id=:id
+        """),
+            {"id": update_id},
+        )
+    with pytest.raises(ApiError) as exc:
+        ctx["service"].commit(ctx["auth"], update_id, idempotency_key=str(uuid4()))
+    assert exc.value.status_code == 409
+    with ctx["engine"].connect() as conn:
+        assert not conn.scalar(
+            text("SELECT count(*) FROM knowledge_commits WHERE learning_update_id=:id"),
+            {"id": update_id},
+        )

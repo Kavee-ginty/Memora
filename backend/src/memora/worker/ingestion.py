@@ -12,10 +12,12 @@ import json
 import logging
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
+import httpx
 from sqlalchemy import Connection, Engine, text
 
 from memora.api.errors import ApiError
@@ -23,6 +25,8 @@ from memora.core.config import Settings
 from memora.core.logging import correlation_id, log_context
 from memora.core.model_gateway import GatewayRejected
 from memora.core.telemetry import record_job_event, telemetry_span
+from memora.modules.curriculum.retrieval import Catalog, Status, normalize
+from memora.modules.embeddings.client import DEFAULT_MODEL_KEY, EmbeddingClient
 from memora.modules.ingestion.constants import (
     CANDIDATE_SCHEMA_VERSION,
     FAILURE_CODES,
@@ -69,6 +73,7 @@ class IngestionWorker:
         settings: Settings,
         *,
         extractor: ExtractionProvider | None = None,
+        embedding_client: EmbeddingClient | None = None,
         storage: ObjectStorage | None = None,
         protector: ManualTextProtector | None = None,
         worker_id: str | None = None,
@@ -77,6 +82,7 @@ class IngestionWorker:
         derivative_deleter: Callable[[str], bool] | None = None,
     ) -> None:
         self.engine = engine
+        self.embedding_client = embedding_client
         self.settings = settings
         self.extractor = extractor or build_extraction_provider(settings)
         self.storage = storage or build_object_storage(settings)
@@ -330,6 +336,8 @@ class IngestionWorker:
             return
         try:
             candidates, failure = self._extract_candidates(context)
+            if not failure:
+                candidates = self._resolve(context, candidates)
         except GatewayRejected:
             self._fail_extraction(job, context, "extraction_failed", allow_retry=False)
             return
@@ -360,26 +368,131 @@ class IngestionWorker:
                 base64.b64decode(ciphertext) if ciphertext is not None else None
             )
             uploads = [dict(item) for item in payload["uploads"] or []]
-            aliases = [
-                dict(row)
-                for row in connection.execute(
-                    text("""
-                        SELECT ca.alias_text, ca.is_preferred,
-                               c.id AS concept_id, cv.id AS concept_version_id,
-                               cv.title, cv.definition
-                        FROM concept_aliases ca
-                        JOIN concept_versions cv ON cv.id = ca.concept_version_id
-                        JOIN concepts c ON c.id = cv.concept_id
-                        WHERE c.subject_id = :subject_id
-                          AND c.status = 'approved'
-                          AND cv.content_status = 'approved'
-                        ORDER BY ca.is_preferred DESC
-                        LIMIT 500
-                        """),
-                    {"subject_id": update["subject_id"]},
-                ).mappings()
-            ]
-        return {"update": update, "uploads": uploads, "aliases": aliases}
+            catalog = Catalog.load(connection, update)
+        return {
+            "update": update,
+            "uploads": uploads,
+            "aliases": catalog.aliases,
+            "catalog": catalog,
+        }
+
+    def _can_embed(self, update):
+        # Use only existing, owner-scoped API read access. Worker-only deployments
+        # without consent visibility retain exact matching and verification.
+        with self.engine.begin() as connection:
+            if not connection.scalar(
+                text("SELECT pg_has_role(session_user,'memora_api','MEMBER')")
+            ):
+                return False
+            connection.execute(text("SET LOCAL ROLE memora_api"))
+            connection.execute(
+                text("SELECT set_config('memora.user_id',:id,true)"), {"id": str(update["user_id"])}
+            )
+            return connection.scalar(
+                text("""
+                SELECT EXISTS (
+                  SELECT 1 FROM learning_updates
+                  WHERE id=:id AND user_id=:user_id AND status='processing'
+                  AND expires_at>clock_timestamp() AND subject_id=:subject_id
+                  AND curriculum_version_id=:curriculum_version_id
+                ) AND (
+                  SELECT count(*)=4 FROM (
+                    SELECT DISTINCT ON (consent_type) consent_type, decision
+                    FROM consent_records WHERE user_id=:user_id
+                    AND consent_type IN ('terms','privacy','material_processing','model_processing')
+                    ORDER BY consent_type,decided_at DESC,created_at DESC
+                  ) latest WHERE decision='granted'
+                )
+            """),
+                update,
+            )
+
+    def _resolve(self, context, candidates):
+        catalog = context["catalog"]
+        update = context["update"]
+        client = self.embedding_client
+
+        def phrase(item):
+            return item.payload.get("matched_alias") or item.payload.get("title", "")
+
+        def uncertain(item):
+            return requires_verification(item.confidence) or item.source_locator.get(
+                "uncertain", False
+            )
+
+        anchors = set()
+        for item in candidates:
+            if item.candidate_type == "concept" and not uncertain(item):
+                ids = catalog.exact(phrase(item))
+                if len(ids) == 1 and len(phrase(item)) > 1:
+                    anchors.update(ids)
+        results = []
+        cache = {}
+        for item in candidates:
+            payload = dict(item.payload)
+            locator = dict(item.source_locator)
+            if item.candidate_type != "concept":
+                if {"concept_id", "concept_version_id"} & payload.keys():
+                    raise GatewayRejected("Unexpected curriculum reference")
+                if uncertain(item):
+                    locator["uncertain"] = True
+                results.append(replace(item, source_locator=locator))
+                continue
+            query = phrase(item)
+            proposed = None
+            if {"concept_id", "concept_version_id"} & payload.keys():
+                proposed = (
+                    payload.pop("concept_id", None),
+                    payload.pop("concept_version_id", None),
+                )
+                if not catalog.valid_pair(*proposed) or UUID(str(proposed[1])) not in catalog.exact(
+                    query
+                ):
+                    raise GatewayRejected("Unverified curriculum reference")
+            key = normalize(query)
+            if (
+                client
+                and client.model_key == DEFAULT_MODEL_KEY
+                and len(key) > 1
+                and not proposed
+                and not catalog.exact(query)
+                and not uncertain(item)
+                and key not in cache
+                and len(cache) < 5
+                and self._can_embed(update)
+            ):
+                try:
+                    vector = client.embed(query)
+                    with self.engine.begin() as conn:
+                        self._scope(conn, update["user_id"])
+                        cache[key] = catalog.similarities(conn, vector)
+                except (httpx.TransportError, OSError, ValueError):
+                    client = None
+            resolution = catalog.resolve(
+                query,
+                scores=cache.get(key),
+                context=frozenset(anchors),
+                proposed=proposed,
+                uncertain=uncertain(item),
+            )
+            if resolution.status == Status.REJECTED:
+                raise GatewayRejected("Unverified curriculum reference")
+            selected = resolution.winner
+            # Keep a unique exact proposal for explicit student acceptance only.
+            if (
+                resolution.reason == "uncertain_source"
+                and len(catalog.exact(query)) == 1
+                and len(key) > 1
+            ):
+                selected = resolution.ranked[0]
+            if selected:
+                payload.update(
+                    concept_id=str(selected.concept_id),
+                    concept_version_id=str(selected.version_id),
+                )
+            locator["mapping"] = resolution.evidence()
+            results.append(replace(item, payload=payload, source_locator=locator))
+        return results
 
     def _extract_candidates(self, context: dict[str, Any]) -> tuple[list[Any], str | None]:
         update = context["update"]
@@ -435,6 +548,10 @@ class IngestionWorker:
                 page_chunks = []
                 for page in parsed.pages:
                     for region in page.regions:
+                        if region.uncertain:
+                            context.setdefault("uncertain_pages", {}).setdefault(
+                                upload["object_key"], set()
+                            ).add(page.page_number)
                         locator = region.locator
                         reasons = ",".join(region.uncertainty_reasons)
                         page_chunks.append(
@@ -510,15 +627,22 @@ class IngestionWorker:
             if doc_text:
                 call_text = f"{call_text}\n\n{doc_text}" if call_text else doc_text
             try:
-                candidates.extend(
-                    self.extractor.extract(
-                        manual_text=call_text,
-                        file_bytes=file_bytes,
-                        media_type=upload["declared_media_type"],
-                        declared_name=upload["declared_name"],
-                        aliases=context["aliases"],
-                    )
+                extracted = self.extractor.extract(
+                    manual_text=call_text,
+                    file_bytes=file_bytes,
+                    media_type=upload["declared_media_type"],
+                    declared_name=upload["declared_name"],
+                    aliases=context["aliases"],
                 )
+                uncertain = context.get("uncertain_pages", {}).get(upload["object_key"], set())
+                for item in extracted:
+                    page = item.source_locator.get("page")
+                    # A text range across merged OCR and notes has no unique page.
+                    if uncertain and (page is None or page in uncertain):
+                        item = replace(
+                            item, source_locator={**item.source_locator, "uncertain": True}
+                        )
+                    candidates.append(item)
             except NoExtractableContent:
                 empty_source = True
         if pending_text is not None:
@@ -575,14 +699,28 @@ class IngestionWorker:
                 hours=self.settings.verification_expiry_hours
             )
             seen_keys: set[tuple[str, str]] = set()
-            for candidate in candidates:
-                payload_identity = json.dumps(candidate.payload, sort_keys=True, default=str)
+            # When equivalent mentions disagree, retain the one requiring review.
+            for candidate in sorted(
+                candidates,
+                key=lambda c: (
+                    not c.source_locator.get("uncertain", False)
+                    and c.source_locator.get("mapping", {}).get("status") != Status.VERIFY,
+                    c.confidence,
+                ),
+            ):
+                payload_identity = candidate.payload.get("concept_version_id") or json.dumps(
+                    candidate.payload, sort_keys=True, default=str
+                )
                 candidate_key = (candidate.candidate_type, payload_identity)
                 if candidate_key in seen_keys:
                     continue
                 seen_keys.add(candidate_key)
                 candidate_id = uuid4()
-                needs_verification = requires_verification(candidate.confidence)
+                needs_verification = (
+                    requires_verification(candidate.confidence)
+                    or candidate.source_locator.get("uncertain", False)
+                    or candidate.source_locator.get("mapping", {}).get("status") == Status.VERIFY
+                )
                 connection.execute(
                     text("""
                         INSERT INTO extraction_candidates(
@@ -620,7 +758,7 @@ class IngestionWorker:
                                 status, expires_at
                             ) VALUES (
                                 :update_id, :candidate_id, :user_id,
-                                'low_confidence_extraction', :question,
+                                :reason, :question,
                                 CAST(:options AS jsonb), 'pending', :expires_at
                             )
                             """),
@@ -628,6 +766,11 @@ class IngestionWorker:
                         "update_id": update["id"],
                         "candidate_id": candidate_id,
                         "user_id": update["user_id"],
+                        "reason": (
+                            "low_confidence_extraction"
+                            if requires_verification(candidate.confidence)
+                            else "uncertain_mapping"
+                        ),
                         "question": f"Check this extracted {candidate.candidate_type}.",
                         "options": json.dumps(
                             {

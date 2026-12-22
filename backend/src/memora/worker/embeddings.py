@@ -166,8 +166,8 @@ class EmbeddingWorker:
         return report
 
 
-def build_embedding_worker(engine: Engine) -> EmbeddingWorker:
-    """Build an EmbeddingWorker from environment configuration (fails closed)."""
+def build_embedding_client() -> PrivateNemotronEmbeddingClient:
+    """Build the shared T35 client from explicit environment configuration."""
     endpoint = os.environ.get("MEMORA_EMBEDDING_ENDPOINT_URL", "").strip()
     token = os.environ.get("MEMORA_EMBEDDING_API_TOKEN", "").strip()
     raw_hosts = os.environ.get("MEMORA_EMBEDDING_ALLOWED_HOSTS", "").strip()
@@ -178,13 +178,16 @@ def build_embedding_worker(engine: Engine) -> EmbeddingWorker:
             "MEMORA_EMBEDDING_ENDPOINT_URL, MEMORA_EMBEDDING_API_TOKEN, and "
             "MEMORA_EMBEDDING_ALLOWED_HOSTS are required."
         )
-    client = PrivateNemotronEmbeddingClient(
+    return PrivateNemotronEmbeddingClient(
         endpoint_url=endpoint,
         api_token=token,
         allowed_hosts=allowed_hosts,
         model_key=model_key,
     )
-    return EmbeddingWorker(engine=engine, client=client)
+
+
+def build_embedding_worker(engine: Engine) -> EmbeddingWorker:
+    return EmbeddingWorker(engine=engine, client=build_embedding_client())
 
 
 __all__ = [

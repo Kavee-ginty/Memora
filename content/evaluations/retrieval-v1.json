@@ -1,0 +1,88 @@
+{
+  "calibration": [
+    [
+      "cal-velocity",
+      "The rate at which displacement changes with time.",
+      "PHYS-MEC-VELOCITY"
+    ],
+    [
+      "cal-work",
+      "Energy transferred when a force moves a body through a distance.",
+      "PHYS-MEC-WORK"
+    ],
+    [
+      "cal-kinetic",
+      "The energy a moving object has because it is in motion.",
+      "PHYS-MEC-KINETIC-ENERGY"
+    ],
+    [
+      "cal-inertia",
+      "A body continues at constant velocity unless a net force acts on it.",
+      "PHYS-MEC-NEWTON1"
+    ],
+    [
+      "cal-ambiguous",
+      "motion",
+      null
+    ],
+    [
+      "cal-other",
+      "How does chlorophyll absorb sunlight?",
+      null
+    ],
+    [
+      "cal-contradiction",
+      "Velocity is always identical to acceleration.",
+      null
+    ]
+  ],
+  "evaluation": {
+    "map-dimensions": "PHYS-MEA-DIMENSIONS",
+    "map-spring": "PHYS-WAV-SHM",
+    "map-paired-force": "PHYS-MEC-NEWTON3",
+    "map-collisions": "PHYS-MEC-MOMENTUM",
+    "map-ambiguous": null,
+    "map-vector": "PHYS-MEC-MOMENTUM"
+  },
+  "holdout": [
+    [
+      "holdout-acceleration",
+      "The change in velocity per unit time.",
+      "PHYS-MEC-ACCELERATION"
+    ],
+    [
+      "holdout-displacement",
+      "A vector drawn from the starting point to the ending point.",
+      "PHYS-MEC-DISPLACEMENT"
+    ],
+    [
+      "holdout-gravity",
+      "Energy stored by raising a mass through a height in a gravitational field.",
+      "PHYS-MEC-GRAV-POT-ENERGY"
+    ],
+    [
+      "holdout-net-force",
+      "The resultant force on a body equals its mass multiplied by acceleration.",
+      "PHYS-MEC-NEWTON2"
+    ],
+    [
+      "holdout-vague",
+      "The answer has a direction.",
+      null
+    ],
+    [
+      "holdout-chemistry",
+      "The number of electrons in a neutral atom.",
+      null
+    ],
+    [
+      "holdout-symbol",
+      "p",
+      null
+    ]
+  ],
+  "policy": {
+    "min_similarity": 0.35,
+    "min_margin": 0.075
+  }
+}

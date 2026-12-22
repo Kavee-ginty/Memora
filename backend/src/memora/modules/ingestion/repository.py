@@ -17,6 +17,7 @@ from sqlalchemy import Connection, Engine, text
 from memora.api.errors import ApiError
 from memora.api.security import AuthContext
 from memora.core.logging import correlation_id
+from memora.modules.curriculum.retrieval import Catalog
 from memora.modules.ingestion.constants import (
     CandidateStatus,
     DeletionStatus,
@@ -796,6 +797,18 @@ class IngestionRepository:
                     "Every candidate must be accepted or rejected before commit.",
                     "refresh_state",
                 )
+            catalog = Catalog.load(connection, update)
+            for candidate in candidates:
+                payload = candidate["candidate_payload"]
+                if {"concept_id", "concept_version_id"} & payload.keys() and (
+                    candidate["candidate_type"] != "concept"
+                    or not catalog.valid_pair(
+                        payload.get("concept_id"), payload.get("concept_version_id")
+                    )
+                ):
+                    raise ApiError(
+                        409, "invalid_state", "Curriculum mapping changed.", "refresh_state"
+                    )
             snapshot = [
                 {
                     "id": str(candidate["id"]),
@@ -1031,6 +1044,10 @@ class IngestionRepository:
             raise ApiError(
                 409, "invalid_state", "This candidate does not need verification.", "refresh_state"
             )
+        if {"concept_id", "concept_version_id"} & (decision.get("corrected_payload") or {}).keys():
+            raise ApiError(
+                422, "validation_failed", "Curriculum IDs are server assigned.", "correct_input"
+            )
         api_decision = decision["decision"]
         if api_decision in {"merge", "accept"}:
             stored_decision = "correct" if api_decision == "merge" else "accept"
@@ -1262,7 +1279,7 @@ class IngestionRepository:
         row = (
             connection.execute(
                 text("""
-                    SELECT id, status, expires_at, row_version
+                    SELECT id, subject_id,curriculum_version_id,status, expires_at, row_version
                     FROM learning_updates
                     WHERE id = :update_id AND user_id = :user_id
                     FOR UPDATE

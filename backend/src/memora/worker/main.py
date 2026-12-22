@@ -393,6 +393,7 @@ def main() -> None:
         from memora.worker.embeddings import build_embedding_worker
 
         embedding_worker = build_embedding_worker(ingestion_worker.engine)
+        ingestion_worker.embedding_client = embedding_worker.client
 
     _cycle_callback = build_cycle_callback(ingestion_worker, embedding_worker)
 

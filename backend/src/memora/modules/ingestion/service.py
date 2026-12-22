@@ -579,7 +579,8 @@ class IngestionService:
             display_summary=summary[:1000],
             confidence=confidence,
             confidence_band=confidence_band(confidence),
-            requires_verification=requires_verification(confidence),
+            requires_verification=requires_verification(confidence)
+            or row["status"] == "needs_verification",
             status=row["status"],
             source_locator=row["source_locator"],
             candidate_version=row["row_version"],
