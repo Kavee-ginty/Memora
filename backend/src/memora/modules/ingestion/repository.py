@@ -6,6 +6,7 @@ import base64
 import binascii
 import hashlib
 import json
+import math
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -19,11 +20,14 @@ from memora.api.security import AuthContext
 from memora.core.logging import correlation_id
 from memora.modules.curriculum.retrieval import Catalog
 from memora.modules.ingestion.constants import (
+    MAX_CANDIDATE_TITLE_CHARS,
+    MAX_MANUAL_TEXT_CHARS,
     CandidateStatus,
     DeletionStatus,
     LearningUpdateStatus,
     UploadStatus,
 )
+from memora.modules.ingestion.extraction import sanitize_untrusted_text
 
 IDEMPOTENCY_TTL_HOURS = 24
 
@@ -832,17 +836,27 @@ class IngestionRepository:
                     """),
                 {"update_id": update_id},
             )
-            committed_concepts = [
-                {
-                    "concept_id": str(candidate["candidate_payload"]["concept_id"]),
-                    "concept_version_id": str(candidate["candidate_payload"]["concept_version_id"]),
-                    "confidence": float(candidate["confidence"]),
-                }
-                for candidate in candidates
-                if candidate["candidate_type"] == "concept"
-                and candidate["candidate_payload"].get("concept_id")
-                and candidate["candidate_payload"].get("concept_version_id")
-            ]
+            committed_concepts = []
+            seen_concepts: set[tuple[str, str]] = set()
+            for candidate in candidates:
+                payload = candidate["candidate_payload"]
+                concept_id = payload.get("concept_id")
+                concept_version_id = payload.get("concept_version_id")
+                if candidate["candidate_type"] != "concept" or not (
+                    concept_id and concept_version_id
+                ):
+                    continue
+                pair_key = (str(concept_id), str(concept_version_id))
+                if pair_key in seen_concepts:
+                    continue
+                seen_concepts.add(pair_key)
+                committed_concepts.append(
+                    {
+                        "concept_id": pair_key[0],
+                        "concept_version_id": pair_key[1],
+                        "confidence": float(candidate["confidence"]),
+                    }
+                )
             event_id = uuid4()
             connection.execute(
                 text("""
@@ -872,44 +886,48 @@ class IngestionRepository:
             )
             # T19 trigger: learning-path-ready push signal, written in the
             # same transaction as the commit itself. Identifiers and the safe
-            # committed-concept count only — never learning text.
-            connection.execute(
-                text("""
-                    INSERT INTO outbox_events(
-                        domain_event_key, aggregate_type, aggregate_id, event_type,
-                        event_version, payload, correlation_id, publication_status
-                    ) VALUES (
-                        :event_key, 'learning_update', :update_id,
-                        'ingestion.learning_path_committed', 1,
-                        CAST(:payload AS jsonb), :correlation_id, 'pending'
-                    )
-                    """),
-                {
-                    "event_key": f"ingestion.learning_path_committed:{update_id}:{commit_version}",
-                    "update_id": update_id,
-                    "payload": json.dumps(
-                        {
-                            "schema_version": "1",
-                            "user_id": str(user_id),
-                            "update_id": str(update_id),
-                            "count": len(committed_concepts),
-                        }
-                    ),
-                    "correlation_id": UUID(correlation_id()),
-                },
-            )
+            # committed-concept count only — never learning text. Never emit a
+            # learning-path signal when only private items were retained.
+            if committed_concepts:
+                connection.execute(
+                    text("""
+                        INSERT INTO outbox_events(
+                            domain_event_key, aggregate_type, aggregate_id, event_type,
+                            event_version, payload, correlation_id, publication_status
+                        ) VALUES (
+                            :event_key, 'learning_update', :update_id,
+                            'ingestion.learning_path_committed', 1,
+                            CAST(:payload AS jsonb), :correlation_id, 'pending'
+                        )
+                        """),
+                    {
+                        "event_key": (
+                            f"ingestion.learning_path_committed:{update_id}:{commit_version}"
+                        ),
+                        "update_id": update_id,
+                        "payload": json.dumps(
+                            {
+                                "schema_version": "1",
+                                "user_id": str(user_id),
+                                "update_id": str(update_id),
+                                "count": len(committed_concepts),
+                            }
+                        ),
+                        "correlation_id": UUID(correlation_id()),
+                    },
+                )
             committed_counts = {"concept": 0, "claim": 0, "edge": 0, "private": 0}
             concept_mappings = []
             for candidate in candidates:
                 payload = candidate["candidate_payload"]
                 concept_version_id = payload.get("concept_version_id")
                 concept_id = payload.get("concept_id")
-                if candidate["candidate_type"] == "concept" and concept_version_id:
+                if candidate["candidate_type"] == "concept" and concept_id and concept_version_id:
                     committed_counts["concept"] += 1
                     concept_mappings.append(
                         {
                             "candidate_id": candidate["id"],
-                            "title": payload.get("title", "Concept"),
+                            "title": payload.get("title") or "Concept",
                             "candidate_type": candidate["candidate_type"],
                             "concept_id": concept_id,
                             "concept_version_id": concept_version_id,
@@ -1054,6 +1072,7 @@ class IngestionRepository:
                 422, "validation_failed", "Curriculum IDs are server assigned.", "correct_input"
             )
         api_decision = decision["decision"]
+        candidate_payload_update: dict[str, Any] | None = None
         if api_decision in {"merge", "accept"}:
             stored_decision = "correct" if api_decision == "merge" else "accept"
             corrected = (
@@ -1070,7 +1089,26 @@ class IngestionRepository:
             )
         elif api_decision == "edit":
             stored_decision = "correct"
-            corrected = {"schema_version": "1", "payload": decision["corrected_payload"]}
+            sanitized_correction = _sanitize_corrected_payload(decision["corrected_payload"])
+            corrected = {"schema_version": "1", "payload": sanitized_correction}
+            existing_payload = connection.scalar(
+                text(
+                    "SELECT candidate_payload FROM extraction_candidates "
+                    "WHERE id = :candidate_id AND user_id = :user_id"
+                ),
+                {"candidate_id": decision["candidate_id"], "user_id": user_id},
+            )
+            merged = dict(existing_payload) if isinstance(existing_payload, dict) else {}
+            for key, value in sanitized_correction.items():
+                if key in {"concept_id", "concept_version_id"}:
+                    continue
+                merged[key] = value
+            if isinstance(existing_payload, dict):
+                for key in ("concept_id", "concept_version_id", "matched_alias"):
+                    if key in existing_payload:
+                        merged[key] = existing_payload[key]
+            merged["schema_version"] = "1"
+            candidate_payload_update = merged
         else:
             stored_decision = "reject"
             corrected = None
@@ -1102,7 +1140,7 @@ class IngestionRepository:
             candidate_status = CandidateStatus.ACCEPTED.value
         elif stored_decision == "correct":
             candidate_status = CandidateStatus.ACCEPTED.value
-            if corrected and corrected.get("payload"):
+            if candidate_payload_update is not None:
                 connection.execute(
                     text("""
                         UPDATE extraction_candidates
@@ -1111,7 +1149,7 @@ class IngestionRepository:
                         WHERE id = :candidate_id AND user_id = :user_id
                         """),
                     {
-                        "payload": json.dumps(corrected["payload"], default=str),
+                        "payload": json.dumps(candidate_payload_update, default=str),
                         "candidate_id": decision["candidate_id"],
                         "user_id": user_id,
                     },
@@ -1269,13 +1307,39 @@ class IngestionRepository:
                 """),
             {"update_id": update_id, "user_id": user_id},
         )
+        mapped_rows = (
+            connection.execute(
+                text("""
+                    SELECT id, candidate_payload
+                    FROM extraction_candidates
+                    WHERE learning_update_id = :update_id AND user_id = :user_id
+                      AND status = 'committed' AND candidate_type = 'concept'
+                      AND COALESCE(candidate_payload->>'concept_id', '') <> ''
+                      AND COALESCE(candidate_payload->>'concept_version_id', '') <> ''
+                    ORDER BY created_at, id
+                    """),
+                {"update_id": update_id, "user_id": user_id},
+            )
+            .mappings()
+            .all()
+        )
+        concept_mappings = [
+            {
+                "candidate_id": mapped["id"],
+                "title": mapped["candidate_payload"].get("title") or "Concept",
+                "candidate_type": "concept",
+                "concept_id": mapped["candidate_payload"].get("concept_id"),
+                "concept_version_id": mapped["candidate_payload"].get("concept_version_id"),
+            }
+            for mapped in mapped_rows
+        ]
         return {
             "update": update,
             "knowledge_commit_id": row["id"],
             "commit_version": row["commit_version"],
             "committed_counts": row["committed_counts"],
             "private_knowledge_count": private_count,
-            "concept_mappings": [],
+            "concept_mappings": concept_mappings,
         }
 
     def _lock_update(
@@ -1466,6 +1530,28 @@ class IngestionRepository:
 def request_hash(value: dict[str, Any]) -> str:
     canonical = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _sanitize_corrected_payload(value: Any, *, parent_key: str | None = None) -> Any:
+    if value is None or isinstance(value, (bool, int)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, str):
+        limit = (
+            MAX_CANDIDATE_TITLE_CHARS
+            if parent_key in {"title", "matched_alias"}
+            else MAX_MANUAL_TEXT_CHARS
+        )
+        return sanitize_untrusted_text(value, max_chars=limit)
+    if isinstance(value, dict):
+        return {
+            str(key): _sanitize_corrected_payload(item, parent_key=str(key))
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_corrected_payload(item) for item in value]
+    return None
 
 
 def _deletion_status(uploads: list[dict[str, Any]]) -> str:
