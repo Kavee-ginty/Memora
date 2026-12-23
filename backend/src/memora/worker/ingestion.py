@@ -43,6 +43,8 @@ from memora.modules.ingestion.extraction import (
     NoExtractableContent,
     build_extraction_provider,
 )
+from memora.modules.ingestion.grounding import ground_candidates
+from memora.modules.ingestion.normalization import normalize_candidates
 from memora.modules.ingestion.parsing import (
     CleanupOutcome,
     DerivativeTracker,
@@ -276,10 +278,79 @@ class IngestionWorker:
         )
 
     def _run_graph(self, job: dict[str, Any]) -> None:
+        state: dict[str, Any] = {
+            "context": None,
+            "candidates": None,
+            "aborted": False,
+        }
+
+        def abort() -> None:
+            state["aborted"] = True
+
+        def extract_stage() -> None:
+            if state["aborted"]:
+                return
+            context = self._load_extraction_context(job)
+            if context is None:
+                abort()
+                return
+            try:
+                candidates, failure = self._extract_candidates(context)
+            except GatewayRejected:
+                self._fail_extraction(job, context, "extraction_failed", allow_retry=False)
+                abort()
+                return
+            if failure is not None:
+                self._fail_extraction(job, context, failure)
+                abort()
+                return
+            state["context"] = context
+            state["candidates"] = candidates
+
+        def normalize_stage() -> None:
+            if state["aborted"] or state["context"] is None or state["candidates"] is None:
+                return
+            try:
+                state["candidates"] = normalize_candidates(state["candidates"])
+            except Exception:
+                self._fail_extraction(job, state["context"], "extraction_failed", allow_retry=False)
+                abort()
+
+        def map_stage() -> None:
+            if state["aborted"] or state["context"] is None or state["candidates"] is None:
+                return
+            try:
+                state["candidates"] = self._resolve(
+                    state["context"], state["candidates"], strict=False
+                )
+            except GatewayRejected:
+                self._fail_extraction(job, state["context"], "extraction_failed", allow_retry=False)
+                abort()
+
+        def ground_stage() -> None:
+            if state["aborted"] or state["context"] is None or state["candidates"] is None:
+                return
+            try:
+                state["candidates"] = ground_candidates(
+                    state["candidates"], state["context"]["catalog"]
+                )
+            except Exception:
+                self._fail_extraction(job, state["context"], "extraction_failed", allow_retry=False)
+                abort()
+
+        def persist_stage() -> None:
+            if state["aborted"] or state["context"] is None or state["candidates"] is None:
+                return
+            self._persist_candidates(job, state["context"], state["candidates"])
+
         run_ingestion(
             restore=lambda: self._restore_step(job),
-            extract=lambda: self._handle_extract(job),
+            extract=extract_stage,
             resume=lambda: self._resume_verification(job),
+            normalize=normalize_stage,
+            map=map_stage,
+            ground=ground_stage,
+            persist=persist_stage,
         )
 
     def _restore_step(self, job: dict[str, Any]) -> Step:
@@ -331,18 +402,20 @@ class IngestionWorker:
                 self._finish_job(connection, job, "cancelled", None)
 
     def _handle_extract(self, job: dict[str, Any]) -> None:
+        """Compatibility full-pipeline wrapper sharing the graph stage helpers."""
         context = self._load_extraction_context(job)
         if context is None:
             return
         try:
             candidates, failure = self._extract_candidates(context)
-            if not failure:
-                candidates = self._resolve(context, candidates)
+            if failure is not None:
+                self._fail_extraction(job, context, failure)
+                return
+            candidates = normalize_candidates(candidates)
+            candidates = self._resolve(context, candidates, strict=False)
+            candidates = ground_candidates(candidates, context["catalog"])
         except GatewayRejected:
             self._fail_extraction(job, context, "extraction_failed", allow_retry=False)
-            return
-        if failure is not None:
-            self._fail_extraction(job, context, failure)
             return
         self._persist_candidates(job, context, candidates)
 
@@ -407,7 +480,7 @@ class IngestionWorker:
                 update,
             )
 
-    def _resolve(self, context, candidates):
+    def _resolve(self, context, candidates, *, strict: bool = True):
         catalog = context["catalog"]
         update = context["update"]
         client = self.embedding_client
@@ -430,22 +503,33 @@ class IngestionWorker:
             locator = dict(item.source_locator)
             if item.candidate_type != "concept":
                 if {"concept_id", "concept_version_id"} & payload.keys():
-                    raise GatewayRejected("Unexpected curriculum reference")
+                    if strict:
+                        raise GatewayRejected("Unexpected curriculum reference")
+                    for key in ("concept_id", "concept_version_id"):
+                        payload.pop(key, None)
+                    locator["uncertain"] = True
                 if uncertain(item):
                     locator["uncertain"] = True
-                results.append(replace(item, source_locator=locator))
+                results.append(replace(item, payload=payload, source_locator=locator))
                 continue
             query = phrase(item)
+            if not isinstance(query, str):
+                query = ""
             proposed = None
             if {"concept_id", "concept_version_id"} & payload.keys():
                 proposed = (
                     payload.pop("concept_id", None),
                     payload.pop("concept_version_id", None),
                 )
-                if not catalog.valid_pair(*proposed) or UUID(str(proposed[1])) not in catalog.exact(
-                    query
-                ):
-                    raise GatewayRejected("Unverified curriculum reference")
+                if strict:
+                    try:
+                        valid = catalog.valid_pair(*proposed) and UUID(
+                            str(proposed[1])
+                        ) in catalog.exact(query)
+                    except (TypeError, ValueError):
+                        valid = False
+                    if not valid:
+                        raise GatewayRejected("Unverified curriculum reference")
             key = normalize(query)
             if (
                 client
@@ -496,13 +580,16 @@ class IngestionWorker:
             if resolution.winner and resolution.winner.version_id in conflicts:
                 resolution = replace(resolution, status=Status.VERIFY, reason="contradiction")
             if resolution.status == Status.REJECTED:
-                raise GatewayRejected("Unverified curriculum reference")
+                if strict:
+                    raise GatewayRejected("Unverified curriculum reference")
+                resolution = replace(resolution, status=Status.VERIFY)
             selected = resolution.winner
             # Keep a unique exact proposal for explicit student acceptance only.
             if (
                 resolution.reason == "uncertain_source"
                 and len(catalog.exact(query)) == 1
                 and len(key) > 1
+                and resolution.ranked
             ):
                 selected = resolution.ranked[0]
             if selected:
@@ -721,14 +808,22 @@ class IngestionWorker:
                 hours=self.settings.verification_expiry_hours
             )
             seen_keys: set[tuple[str, str]] = set()
+
+            def needs_review(candidate: Any) -> bool:
+                locator = candidate.source_locator
+                mapping = locator.get("mapping")
+                grounding = locator.get("grounding")
+                return bool(
+                    requires_verification(candidate.confidence)
+                    or locator.get("uncertain", False)
+                    or (isinstance(mapping, dict) and mapping.get("status") == Status.VERIFY)
+                    or (isinstance(grounding, dict) and grounding.get("status") == Status.VERIFY)
+                )
+
             # When equivalent mentions disagree, retain the one requiring review.
             for candidate in sorted(
                 candidates,
-                key=lambda c: (
-                    not c.source_locator.get("uncertain", False)
-                    and c.source_locator.get("mapping", {}).get("status") != Status.VERIFY,
-                    c.confidence,
-                ),
+                key=lambda c: (not needs_review(c), c.confidence),
             ):
                 payload_identity = candidate.payload.get("concept_version_id") or json.dumps(
                     candidate.payload, sort_keys=True, default=str
@@ -738,11 +833,7 @@ class IngestionWorker:
                     continue
                 seen_keys.add(candidate_key)
                 candidate_id = uuid4()
-                needs_verification = (
-                    requires_verification(candidate.confidence)
-                    or candidate.source_locator.get("uncertain", False)
-                    or candidate.source_locator.get("mapping", {}).get("status") == Status.VERIFY
-                )
+                needs_verification = needs_review(candidate)
                 connection.execute(
                     text("""
                         INSERT INTO extraction_candidates(
